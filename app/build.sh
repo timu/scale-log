@@ -5,7 +5,7 @@
 #   ./app/build.sh --no-install  only build app/build/Scale Log.app (used by the Homebrew formula)
 #   ARCHS=arm64 ./app/build.sh   build for one architecture only
 set -euo pipefail
-VERSION=1.0.0
+VERSION=1.0.1
 ARCHS=(${=ARCHS:-arm64 x86_64})
 cd "$(dirname "$0")"
 APP="build/Scale Log.app"
@@ -16,7 +16,7 @@ for arch in $ARCHS; do
 done
 lipo -create build/ScaleLog-*(N) -output "$APP/Contents/MacOS/ScaleLog"
 rm build/ScaleLog-*(N)
-cp dashboard_template.html "$APP/Contents/Resources/"
+cp dashboard_template.html AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,6 +25,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
  <key>CFBundleDisplayName</key><string>Scale Log</string>
  <key>CFBundleIdentifier</key><string>io.github.timu.scalelog</string>
  <key>CFBundleExecutable</key><string>ScaleLog</string>
+ <key>CFBundleIconFile</key><string>AppIcon</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>CFBundleShortVersionString</key><string>VERSION</string>
  <key>CFBundleVersion</key><string>1</string>

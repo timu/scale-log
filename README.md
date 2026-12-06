@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="Scale Log icon" align="right">
+
 # Scale Log
 
 A small macOS menu bar app for the **Xiaomi Mi Body Composition Scale 2** (model XMTZC05HM,
@@ -126,6 +128,9 @@ repeats the scale sends while you stand on it and when you step off.
 `tools/miscale_listen.py` prints the decoded broadcasts in a terminal, useful to check a scale
 works before installing (`pip install -r tools/requirements.txt`, then
 `python3 tools/miscale_listen.py`).
+
+`tools/make_icon.swift` draws the app icon and rewrites `app/AppIcon.icns` (`swift tools/make_icon.swift`
+from the repo root).
 
 For development the app binary also takes `--replay FILE`, `--apply JSON`, `--pdf OUT PERSON LANG`
 and `--import-zepp FOLDER`; set `SCALELOG_DIR` to work on a separate data folder.
