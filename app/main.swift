@@ -110,6 +110,32 @@ func readCSV(_ url: URL) -> [[String: String]] {
 
 // MARK: - Weigh-in logger (port of miscale_logger.py)
 
+// Menu bar version of the app icon: the scale seen from above. Template image, so macOS tints it.
+// Filled when someone is overdue for a weigh-in.
+func menuIcon(filled: Bool) -> NSImage {
+    let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+        let plate = NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: 14, height: 14), xRadius: 3.6, yRadius: 3.6)
+        let display = NSBezierPath(roundedRect: NSRect(x: 6.4, y: 10.4, width: 5.2, height: 3.2), xRadius: 1.1, yRadius: 1.1)
+        let pads = NSBezierPath()
+        for x in [4.0, 12.2] { for y in [4.0, 10.2] {
+            pads.append(NSBezierPath(roundedRect: NSRect(x: x, y: y, width: 1.8, height: 3.4), xRadius: 0.9, yRadius: 0.9))
+        } }
+        NSColor.black.set()
+        if filled {
+            plate.fill()
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            display.fill(); pads.fill()
+        } else {
+            plate.lineWidth = 1.4; plate.stroke()
+            display.fill(); pads.fill()
+        }
+        return true
+    }
+    img.isTemplate = true
+    img.accessibilityDescription = "Scale Log"
+    return img
+}
+
 final class Logger {
     var cfg = loadConfig()
     var done = Set<String>()
@@ -405,7 +431,7 @@ final class App: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, NSWi
     func applicationDidFinishLaunching(_ n: Notification) {
         try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = NSImage(systemSymbolName: "scalemass", accessibilityDescription: "Scale Log")
+        status.button?.image = menuIcon(filled: false)
         status.button?.imagePosition = .imageLeading
         let m = NSMenu()
         lastItem.isEnabled = false; btItem.isEnabled = false
@@ -547,8 +573,7 @@ final class App: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, NSWi
         remindItem.title = due.map { T("{name}: no weigh-in for {n} days", ["name": $0.0 == "me" ? T("You") : $0.0, "n": String($0.1)]) }
             .joined(separator: " · ")
         status.button?.toolTip = due.isEmpty ? nil : remindItem.title
-        status.button?.image = NSImage(systemSymbolName: due.isEmpty ? "scalemass" : "scalemass.fill",
-                                       accessibilityDescription: "Scale Log")
+        status.button?.image = menuIcon(filled: !due.isEmpty)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         f.timeZone = TimeZone(identifier: loadConfig().time_zone ?? defaultTZ)
         let today = f.string(from: Date())
