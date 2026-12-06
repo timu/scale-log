@@ -1,0 +1,12 @@
+# build output
+app/build/
+# personal data must never be committed
+*.csv
+*.pdf
+profiles.json
+notes.json
+dashboard.html
+translations/
+.venv/
+__pycache__/
+.DS_Store

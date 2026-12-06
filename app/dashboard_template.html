@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Body composition</title>
+<style>
+.viz-root{color-scheme:light;--page:#f9f9f9;--surface-1:#fff;--text-primary:#191919;--text-secondary:#666;
+ --grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--series-1:#257de0;--series-2:#f47230;--wash:rgba(11,11,11,.05)}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--page:#0b0b0b;
+ --surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;
+ --border:rgba(255,255,255,.10);--series-1:#338ced;--series-2:#e76624;--wash:rgba(255,255,255,.06)}}
+*{box-sizing:border-box}
+body{margin:0}
+.viz-root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--page);color:var(--text-primary);
+ min-height:100vh;padding:24px;max-width:1080px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--text-secondary);font-size:13px;margin-bottom:20px}
+.filters{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-1)}
+.seg button{font:inherit;font-size:13px;border:0;background:none;color:var(--text-secondary);padding:6px 12px;cursor:pointer}
+.seg button:hover{background:var(--wash)}
+.seg button[aria-pressed=true]{color:var(--text-primary);font-weight:600;background:var(--wash)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.tile,.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.tile .k{font-size:12px;color:var(--text-secondary)}
+.tile .v{font-size:26px;font-weight:600;margin:4px 0 2px}
+.tile .v small{font-size:14px;font-weight:400;color:var(--text-secondary)}
+.tile .d{font-size:12px;color:var(--text-secondary)}
+.card{margin-bottom:16px;position:relative}
+.card h2{font-size:14px;margin:0 0 2px}
+.card .note{font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin:0 0 4px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-size:11px;fill:var(--text-secondary);font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;
+ padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);display:none;min-width:140px;z-index:2}
+.tip b{font-size:15px}
+.tip .l{color:var(--text-secondary)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--text-secondary);font-weight:500;border-bottom:1px solid var(--grid);padding:6px 8px}
+td{border-bottom:1px solid var(--grid);padding:6px 8px}
+td.n,th.n{text-align:right}
+.empty{color:var(--text-secondary);font-size:13px;padding:24px 0;text-align:center}
+.cmp-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 12px;font-size:13px}
+.cmp-controls select{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);
+ background:var(--surface-1);color:var(--text-primary);max-width:340px}
+.cmp-controls button{font:inherit;font-size:13px;border:1px solid var(--border);background:none;color:var(--text-primary);border-radius:8px;padding:5px 10px;cursor:pointer}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;margin-right:6px;
+ background:var(--text-primary);color:var(--surface-1);font-variant-numeric:normal}
+.cmp-table td:first-child{color:var(--text-secondary)}
+.cmp-table td.chg{font-weight:600}
+tr.pick{cursor:pointer}tr.pick:hover{background:var(--wash)}
+/* ---- live weigh-in overlay ---- */
+.live{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;
+ background:color-mix(in srgb,var(--page) 80%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+ opacity:0;pointer-events:none;transition:opacity .35s}
+.live.on{opacity:1;pointer-events:auto}
+.live-card{background:var(--surface-1);border:1px solid var(--border);border-radius:24px;padding:36px 40px 28px;
+ width:min(560px,92vw);max-height:94vh;overflow-y:auto;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.18);transform:translateY(12px) scale(.98);transition:transform .35s}
+.live.on .live-card{transform:none}
+.live .who{font-size:13px;color:var(--text-secondary);min-height:18px}
+.ring{position:relative;width:240px;height:240px;margin:12px auto 8px;transition:width .4s,height .4s}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.live[data-phase=done] .ring{width:150px;height:150px}
+.live[data-phase=done] .ring .num b{font-size:36px}
+.ring .track{fill:none;stroke:var(--grid);stroke-width:10}
+.ring .arc{fill:none;stroke:var(--series-1);stroke-width:10;stroke-linecap:round;stroke-dasharray:691;stroke-dashoffset:691}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .num b{font-size:56px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-1px;line-height:1}
+.ring .num span{font-size:15px;color:var(--text-secondary);margin-top:4px}
+.ring .check{position:absolute;inset:0;display:none;align-items:center;justify-content:center}
+.live[data-phase=weighing] .ring svg{animation:spin 1.4s linear infinite}
+.live[data-phase=weighing] .arc{stroke-dashoffset:520;transition:none}
+.live[data-phase=measuring] .arc{stroke-dashoffset:0;transition:stroke-dashoffset 7s cubic-bezier(.3,.1,.3,1)}
+.live[data-phase=done] .arc{stroke-dashoffset:0;transition:stroke-dashoffset .4s}
+.live[data-phase=weighing] .num b{animation:breathe 1.4s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(270deg)}}
+@keyframes breathe{50%{opacity:.55}}
+.steps{display:flex;justify-content:center;gap:22px;margin:6px 0 4px;font-size:12px;color:var(--text-secondary)}
+.steps span{display:inline-flex;align-items:center;gap:6px}
+.steps i{width:8px;height:8px;border-radius:50%;background:var(--grid);transition:background .3s}
+.steps .cur{color:var(--text-primary);font-weight:600}
+.steps .cur i,.steps .ok i{background:var(--series-1)}
+.live .msg{font-size:16px;margin:10px 0 4px;min-height:22px}
+.live .hint{font-size:13px;color:var(--text-secondary);min-height:18px}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0 6px;text-align:left}
+.results>div{border:1px solid var(--border);border-radius:12px;padding:10px 12px;opacity:0;transform:translateY(8px);
+ transition:opacity .4s,transform .4s}
+.results.show>div{opacity:1;transform:none}
+.results>div:nth-child(2){transition-delay:.1s}.results>div:nth-child(3){transition-delay:.2s}.results>div:nth-child(4){transition-delay:.3s}
+.results .k{font-size:12px;color:var(--text-secondary)}
+.results>div.lv-grid{grid-column:1/-1;border:0;padding:0;text-align:center}
+.results>div.lv-grid svg{margin:0 auto}
+.results .v{font-size:22px;font-weight:600;margin:2px 0}
+.results .e{font-size:12px;color:var(--text-secondary)}
+.live button.close{font:inherit;font-size:13px;margin-top:12px;border:1px solid var(--border);background:none;color:var(--text-primary);
+ border-radius:8px;padding:6px 16px;cursor:pointer}
+.check path{fill:none;stroke:var(--series-1);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80}
+.live[data-phase=done] .check path{stroke-dashoffset:0;transition:stroke-dashoffset .5s .2s}
+.ctl{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:10px 0;font-size:13px}
+.ctl label{display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary)}
+.ctl input,.ctl select,.ed input[type=text]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);
+ background:var(--surface-1);color:var(--text-primary)}
+.ctl input[type=number]{width:104px}
+.btn{font:inherit;font-size:13px;border:1px solid var(--border);background:none;color:var(--text-primary);border-radius:8px;padding:5px 10px;cursor:pointer}
+.btn:hover{background:var(--wash)}
+.btn.small{font-size:12px;padding:2px 8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:inherit;font-size:12px;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:999px;padding:3px 10px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--text-primary);color:var(--surface-1);border-color:var(--text-primary)}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}
+.mini>div{border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.mini .k{font-size:12px;color:var(--text-secondary)}
+.mini .v{font-size:22px;font-weight:600;margin:2px 0}
+.mini .v small{font-size:13px;font-weight:400;color:var(--text-secondary)}
+.mini .e{font-size:12px;color:var(--text-secondary)}
+tr.ex td{color:var(--text-secondary)}
+td.note-cell{color:var(--text-secondary);font-size:12px;max-width:220px}
+tr.edrow td{background:var(--wash)}
+.ed{display:flex;flex-direction:column;gap:8px;padding:6px 0}
+.ed input[type=text]{width:100%}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text-primary);color:var(--surface-1);
+ font-size:13px;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:20;max-width:90vw}
+.toast.on{opacity:1}
+.lv-tags{margin-top:14px;text-align:left}
+.lv-tags .k{font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+/* ---- PDF export: a single phone-width page (390 pt, iPhone) ---- */
+.pdfhead{display:none;font-size:13px;font-weight:600;margin:2px 0 8px}
+body.pdf .pdfhead{display:block}
+body.pdf .viz-root{padding:16px;max-width:none;min-height:0}
+body.pdf #people-card,body.pdf .filters,body.pdf .ctl,body.pdf #compare,body.pdf .live,body.pdf .toast,body.pdf .tip,body.pdf .note-cell button,
+body.pdf #recent .note,body.pdf #recent th:nth-child(2),body.pdf #recent td:nth-child(2),body.pdf #recent th:nth-child(6),body.pdf #recent td:nth-child(6),
+body.pdf #waist th:last-child,body.pdf #waist td:last-child{display:none!important}
+body.pdf .tiles{grid-template-columns:1fr 1fr;gap:8px}
+body.pdf .tile{padding:10px 12px}
+body.pdf .tile .v{font-size:22px}
+body.pdf .mini{grid-template-columns:1fr 1fr;gap:8px}
+body.pdf .mini .v{font-size:19px}
+body.pdf .card{padding:12px;break-inside:avoid}
+body.pdf table{font-size:12px}
+body.pdf th,body.pdf td{padding:5px 4px}
+.no-people #tiles,.no-people #trend,.no-people #compare,.no-people #charts,.no-people #waist,.no-people #recent,.no-people #people,.no-people #range,.no-people #when,.no-people #export{display:none}
+.welcome{font-size:15px;margin:6px 0 4px}
+@media (prefers-reduced-motion:reduce){.live *{animation:none!important;transition:none!important}}
+</style></head>
+<body><div class="viz-root">
+<h1 data-t>Body composition</h1>
+<div class="pdfhead" id="pdfhead"></div>
+<div class="sub"><span data-t="sub">Each dot is one weigh-in. The line is the average of the last 7, which smooths out normal day-to-day ups and downs.
+ Everything except weight and impedance is calculated with published formulas, listed at the bottom.</span> <span data-t>Updated</span> <span id="built">__BUILT__</span>.</div>
+<div class="filters">
+ <div class="seg" id="people" role="group" aria-label="Person"></div>
+ <div class="seg" id="range" role="group" aria-label="Time range"></div>
+ <div class="seg" id="when" role="group" aria-label="Time of day"></div>
+ <div class="seg" id="lang" role="group" aria-label="Language" style="margin-left:auto"></div>
+ <button class="btn" id="export" data-t>Export PDF</button>
+</div>
+<div class="tiles" id="tiles"></div>
+<div class="card" id="trend"></div>
+<div class="card" id="compare"></div>
+<div id="charts"></div>
+<div class="card" id="waist"></div>
+<div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in or leave it out of trends.</div>
+ <table><thead><tr><th data-t>Date</th><th data-t>Source</th><th class="n" data-t>Weight kg</th><th class="n" data-t>BMI</th>
+ <th class="n" data-t>Body fat %</th><th class="n" data-t>Impedance Ω</th><th data-t>Note</th></tr></thead><tbody id="tbody"></tbody></table></div>
+<div class="card" id="people-card"></div>
+<div class="card"><h2 data-t>How these are calculated</h2>
+ <table><tbody>
+ <tr><td data-t>Weight, impedance</td><td data-t="calc.1">Measured by the scale. Impedance is the electrical resistance between your bare feet.</td></tr>
+ <tr><td data-t>BMI</td><td data-t="calc.2">Weight ÷ height² (World Health Organization).</td></tr>
+ <tr><td data-t>Body fat %</td><td data-t="calc.3">CUN-BAE equation from BMI, age and sex (Gómez-Ambrosi et al., <i>Diabetes Care</i> 2012). Validated in adults against air-displacement plethysmography; it follows weight and does not use impedance.</td></tr>
+ <tr><td data-t>Fat mass, fat-free mass</td><td data-t="calc.4">Weight × body fat %, and the rest of your weight.</td></tr>
+ <tr><td data-t>Fat mass index, fat-free mass index</td><td data-t="calc.5">Fat mass ÷ height², and fat-free mass ÷ height² (kg/m²).</td></tr>
+ <tr><td data-t>Body type</td><td data-t="calc.6">Fat class from fat mass index (Kelly, Wilson &amp; Heymsfield, <i>PLoS ONE</i> 2009, Table 4: men normal 3–6, women 5–9, NHANES DXA reference).
+  Lean mass is "low" below a fat-free mass index of 17 (men) or 15 (women), the ESPEN 2015 malnutrition cut-off; no upper cut-off is published, so anything above is "adequate".</td></tr>
+ <tr><td data-t>Basal metabolism</td><td data-t="calc.7">Mifflin–St Jeor equation (Mifflin et al., <i>Am J Clin Nutr</i> 1990): calories your body uses at complete rest.</td></tr>
+ <tr><td data-t>Daily calories</td><td data-t="calc.8">Basal metabolism × physical activity level: 1.53 sedentary or light, 1.76 active or moderately active, 2.25 vigorous (FAO/WHO/UNU, <i>Human energy requirements</i>, 2004).</td></tr>
+ <tr><td data-t>Rate of change</td><td data-t="calc.9">Straight-line fit through the weigh-ins of the last 28 days before the latest one, leaving out any you marked.
+  The energy balance assumes about 7,700 kcal per kg of body weight, a common rule of thumb that is only rough.</td></tr>
+ <tr><td data-t>Waist-to-height ratio</td><td data-t="calc.10">Waist ÷ height. Keep it below 0.5; 0.5–0.59 is increased health risk, 0.6 or more high (NICE guideline NG246, 2022).</td></tr>
+ <tr><td data-t>Waist-to-hip ratio</td><td data-t="calc.11">Waist ÷ hip. 0.90 or more (men) or 0.85 or more (women) is substantially increased risk (WHO expert consultation, 2008).</td></tr>
+ <tr><td data-t>Relative fat mass</td><td data-t="calc.12">Body fat % from height and waist: 64 − 20 × height ÷ waist for men, 76 − 20 × height ÷ waist for women (Woolcott &amp; Bergman, <i>Sci Rep</i> 2018). Unlike CUN-BAE it responds to your waist, not your weight.</td></tr>
+ <tr><td data-t>US Navy body fat</td><td data-t="calc.13">Body fat % from waist, neck (and hip for women) and height (Hodgdon &amp; Beckett, Naval Health Research Center, 1984).</td></tr>
+ <tr><td data-t>Times</td><td data-t="calc.14">Shown in the <b id="tzname"></b> time zone. “Mornings” means weigh-ins before noon.</td></tr>
+ </tbody></table></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="live" id="live" role="dialog" aria-live="polite" aria-label="Live weigh-in">
+ <div class="live-card">
+  <div class="who" id="lv-who"></div>
+  <div class="ring"><svg viewBox="0 0 240 240"><circle class="track" cx="120" cy="120" r="110"/><circle class="arc" id="lv-arc" cx="120" cy="120" r="110"/></svg>
+   <div class="num"><b id="lv-num">0.00</b><span data-t>kg</span></div></div>
+  <div class="steps" id="lv-steps"><span data-s="weighing"><i></i><b data-t style="font-weight:inherit">Weight</b></span><span data-s="measuring"><i></i><b data-t style="font-weight:inherit">Impedance</b></span><span data-s="done"><i></i><b data-t style="font-weight:inherit">Done</b></span></div>
+  <div class="msg" id="lv-msg"></div>
+  <div class="hint" id="lv-hint"></div>
+  <div class="results" id="lv-res"></div>
+  <div class="lv-tags" id="lv-tags"></div>
+  <button class="close" id="lv-close" data-t>Close</button>
+ </div>
+</div>
+</div>
+<script>
+const PDF=window.PDF||null;   // set by the app when exporting a PDF
+const CHW=()=>PDF?400:960;
+const TRANSLATIONS=__TRANSLATIONS__;  // optional: <data folder>/translations/<code>.json
+const DATA=__DATA__, PEOPLE=__PEOPLE__, PROFILES=__PROFILES__, MEASURES=__MEASURES__, NOTES=__NOTES__, SETTINGS=__SETTINGS__;
+const TZ=SETTINGS.tz||Intl.DateTimeFormat().resolvedOptions().timeZone;
+// ---- language: English text is the key; TR holds the Turkish ----
+let LANG=SETTINGS.lang||(()=>{try{return localStorage.getItem("lang")}catch(e){}})()||"en";
+if(!TRANSLATIONS[LANG])LANG="en";
+const PACK=()=>TRANSLATIONS[LANG]||{}, STR=()=>PACK().strings||{};
+const loc=()=>PACK()._locale||undefined;   // English: the Mac's own date format
+function Tr(s,v={}){const r=STR()[s]!=null?STR()[s]:s;return r.replace(/\{(\w+)\}/g,(_,k)=>v[k]??"")}
+function applyStatic(){document.documentElement.lang=LANG;
+ const b=document.getElementById("built");if(b){if(!b.dataset.iso)b.dataset.iso=b.textContent;
+  const ms=Date.parse(b.dataset.iso);if(!isNaN(ms))b.textContent=fmtDT(ms)}
+ document.querySelectorAll("[data-t]").forEach(e=>{if(e.dataset.en==null)e.dataset.en=e.innerHTML;
+  const k=e.dataset.t||e.dataset.en;e.innerHTML=STR()[k]!=null?STR()[k]:e.dataset.en});
+ const z=document.getElementById("tzname");if(z){const off=new Intl.DateTimeFormat("en-GB",{timeZone:TZ,timeZoneName:"short"}).formatToParts(Date.now()).find(x=>x.type==="timeZoneName");
+  z.textContent=TZ.replace(/_/g," ")+(off?" ("+off.value+")":"")}}
+function decimals(n){   // for languages that write 77,25: rewrite decimal points in visible text
+ if(!PACK()._decimal_comma)return;
+ if(n.nodeType===3){if(n.parentNode&&/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName))return;
+  const v=n.data.replace(/(\d)\.(\d)/g,"$1,$2");if(v!==n.data)n.data=v;return}
+ if(n.nodeType!==1||/^(SCRIPT|STYLE)$/.test(n.nodeName))return;for(const c of n.childNodes)decimals(c)}
+const typeText=d=>Tr(d.fatClass)+" · "+Tr(d.leanLow?"low lean mass":"adequate lean mass");   // the scale stamps UTC; everything is shown in this zone
+
+// ---- standard formulas: everything shown is derived here from weight + profile ----
+function derive(d){
+ const p=PROFILES.find(x=>x.name===d.p);
+ for(const k of ["fat_pct","muscle_kg","water_pct","bone_kg","bmr_kcal","visceral"])delete d[k]; // drop Zepp/Xiaomi values
+ if(!p||d.weight==null)return d;
+ const [by,bm]=p.birth.split("-").map(Number), t=new Date(d.t+"Z");
+ const age=t.getUTCFullYear()-by+(t.getUTCMonth()+1-bm)/12, h=p.height, w=d.weight, s=p.male?0:1;
+ const bmi=w/(h/100)**2;
+ // CUN-BAE, Gómez-Ambrosi et al. 2012 (sex: 0 men, 1 women)
+ const fat=-44.988+0.503*age+10.689*s+3.172*bmi-0.026*bmi*bmi+0.181*bmi*s-0.02*bmi*age
+  -0.005*bmi*bmi*s+0.00021*bmi*bmi*age;
+ d.bmi=bmi;d.fat_pct=fat;d.fat_kg=w*fat/100;d.ffm_kg=w-d.fat_kg;
+ d.bmr=10*w+6.25*h-5*age+(p.male?5:-161);   // Mifflin–St Jeor 1990
+ const h2=(h/100)**2;d.fmi=d.fat_kg/h2;d.ffmi=d.ffm_kg/h2;
+ d.fatClass=fatClass(d.fmi,p.male);d.leanLow=d.ffmi<(p.male?17:15);
+ d.type=d.fatClass+" · "+(d.leanLow?"low":"adequate")+" lean mass";
+ if(!d.impedance)d.impedance=null;
+ return d}
+// Fat mass index classes: Kelly, Wilson & Heymsfield, PLoS ONE 2009, Table 4 (NHANES DXA)
+const FMI_CUTS={m:[2,2.3,3,6,9,12,15],f:[3.5,4,5,9,13,17,21]};
+const FMI_NAMES=["Severe fat deficit","Moderate fat deficit","Mild fat deficit","Normal fat","Excess fat","Obese class I","Obese class II","Obese class III"];
+function fatClass(fmi,male){const c=FMI_CUTS[male?"m":"f"];
+ if(fmi<c[0])return FMI_NAMES[0];if(fmi<c[1])return FMI_NAMES[1];if(fmi<c[2])return FMI_NAMES[2];
+ for(let i=3;i<7;i++)if(fmi<=c[i])return FMI_NAMES[i];return FMI_NAMES[7]}
+DATA.forEach(derive);
+const RANGES=[["3M",91],["6M",182],["1Y",365],["All",null]];
+const METRICS=[["weight","Weight","kg",1,"Every weigh-in, with or without socks."],
+ ["fat_pct","Body fat","%",1,"Estimated from BMI, age and sex (CUN-BAE). It follows your weight, so it can't show fat turning into muscle."],
+ ["impedance","Impedance","Ω",0,"Measured through bare feet. Fat conducts poorly, so it tends to rise with more fat and fall with more muscle or water. How hydrated you are also moves it. Only readings logged by this app."]];
+let person=PEOPLE[0]||null, range="1Y", when="any", editing=null;
+const WHEN=[["any","Any time"],["morning","Mornings"]];
+const $=s=>document.querySelector(s), el=(t,a={},...c)=>{const e=document.createElementNS(
+ ["svg","line","circle","path","text","rect","g"].includes(t)?"http://www.w3.org/2000/svg":"http://www.w3.org/1999/xhtml",t);
+ for(const k in a)e.setAttribute(k,a[k]);for(const x of c)e.append(x);return e};
+const T=s=>new Date(s+"Z").getTime(), DAY=864e5;
+const fmtD=ms=>new Date(ms).toLocaleDateString(loc(),{day:"numeric",month:"short",year:"numeric",timeZone:TZ});
+const HM=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:TZ});
+const YMD=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:TZ});
+const fmtDT=ms=>fmtD(ms)+" "+HM.format(ms), hourOf=ms=>+HM.format(ms).slice(0,2), dayOf=ms=>YMD.format(ms);
+const profOf=name=>PROFILES.find(x=>x.name===name);
+
+// ---- saving: the app passes edits to its data folder; a plain browser can only show them ----
+const BRIDGE=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.scalelog;
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),2600)}
+function save(msg){if(BRIDGE){BRIDGE.postMessage(msg);toast(Tr("Saved"))}
+ else toast(Tr("Opened outside the Scale Log app: this change shows now but isn't saved."))}
+
+// ---- notes per weigh-in; "exclude" leaves it out of averages, trends and rates ----
+const TAGS=["after food","after exercise","evening","with clothes","travelling","unwell"];
+const noteOf=d=>NOTES[keyOf(d)], excluded=d=>!!(noteOf(d)&&noteOf(d).exclude);
+const noteText=n=>n?[...(n.tags||[]).map(x=>Tr(x)),n.text||""].filter(Boolean).join(" · "):"";
+function setNote(d,n){const k=keyOf(d);const empty=!n.exclude&&!(n.tags||[]).length&&!(n.text||"").trim();
+ if(empty)delete NOTES[k];else NOTES[k]=n;save({action:"setNote",key:k,note:empty?null:n})}
+
+function seg(id,items,cur,set){const s=$(id);s.replaceChildren();for(const [v,label] of items){
+ const b=el("button",{"aria-pressed":v===cur});b.textContent=label;b.onclick=()=>{set(v);render()};s.append(b)}}
+
+function rows(){let all=DATA.filter(d=>d.p===person);if(when==="morning")all=all.filter(d=>hourOf(T(d.t))<12);
+ const r=RANGES.find(x=>x[0]===range)[1];
+ if(!r||!all.length)return all;const end=T(all[all.length-1].t);return all.filter(d=>T(d.t)>=end-r*DAY)}
+
+function tile(k,v,unit,d){const t=el("div",{class:"tile"});const a=el("div",{class:"k"});a.textContent=k;
+ const b=el("div",{class:"v"});b.textContent=v;if(unit){const u=el("small");u.textContent=" "+unit;b.append(u)}
+ const c=el("div",{class:"d"});c.textContent=d;t.append(a,b,c);return t}
+
+function delta(rs,key){// change of the 7-reading average across the range
+ const v=rs.filter(d=>d[key]!=null&&!excluded(d));if(v.length<4)return null;const n=Math.min(7,Math.floor(v.length/2));
+ const m=a=>a.reduce((s,d)=>s+d[key],0)/a.length;return m(v.slice(-n))-m(v.slice(0,n))}
+
+function tiles(rs){const box=$("#tiles");box.replaceChildren();if(!rs.length)return;
+ const last=rs[rs.length-1];
+ const sign=x=>{const r=+x.toFixed(1);return (r>0?"+":r<0?"−":"±")+Math.abs(r).toFixed(1)};
+ const rl=range==="All"?Tr("all time"):Tr("last {r}",{r:Tr(range)});
+ const dw=delta(rs,"weight"), df=delta(rs,"fat_pct");
+ box.append(tile(Tr("Latest weight"),last.weight.toFixed(2),"kg",fmtD(T(last.t))),
+  tile(Tr("Weight trend, {r}",{r:rl}),dw==null?"–":sign(dw),"kg",Tr("7-reading average, start → end")));
+ if(last.fat_pct!=null)box.append(
+  tile(Tr("BMI"),last.bmi.toFixed(1),"",Tr("weight ÷ height²")),
+  tile(Tr("Body fat"),last.fat_pct.toFixed(1),"%",last.fat_kg.toFixed(1)+" kg"+(df==null?"":" · "+Tr("{d} pts, {r}",{d:sign(df),r:rl}))),
+  tile(Tr("Fat-free mass"),last.ffm_kg.toFixed(1),"kg",Tr("muscle, bone, organs, water")),
+  tile(Tr("Basal metabolism"),Math.round(last.bmr),"kcal",Tr("per day at complete rest")));
+ if(last.type){const t=tile(Tr("Body type"),Tr(last.fatClass),"",Tr(last.leanLow?"low lean mass":"adequate lean mass")+" · FMI "+last.fmi.toFixed(1)+", FFMI "+last.ffmi.toFixed(1));
+  t.style.gridColumn="span 2";box.append(t)}
+ box.append(tile(Tr("Weigh-ins"),rs.length,"",Tr("{n} logged by this app",{n:rs.filter(d=>d.s==="logger").length})+
+  (rs.some(excluded)?" · "+Tr("{n} left out of trends",{n:rs.filter(excluded).length}):"")))}
+
+// ---- compare any two weigh-ins ----
+const CMP={a:null,b:null,next:"a"};
+const keyOf=d=>d.t+"|"+d.p;
+function pick(d){CMP[CMP.next]=keyOf(d);CMP.next=CMP.next==="a"?"b":"a";render();
+ $("#compare").scrollIntoView({behavior:"smooth",block:"nearest"})}
+function compare(){
+ const box=$("#compare");box.replaceChildren();
+ const all=DATA.filter(d=>d.p===person), find=k=>all.find(d=>keyOf(d)===k);
+ const h=el("h2");h.textContent=Tr("Compare two weigh-ins");box.append(h);
+ if(all.length<2){const e=el("div",{class:"empty"});e.textContent=Tr("Needs at least two weigh-ins");box.append(e);return}
+ if(!find(CMP.a))CMP.a=keyOf(all[all.length-2]);
+ if(!find(CMP.b))CMP.b=keyOf(all[all.length-1]);
+ const n=el("div",{class:"note"});n.textContent=Tr("Choose any two, or click a dot on a chart or a row in the table: clicks fill A, then B, in turn.");box.append(n);
+ const label=d=>fmtDT(T(d.t))+" · "+d.weight.toFixed(2)+" kg"+(d.s==="logger"?" · "+Tr("Scale Log app"):"");
+ const sel=slot=>{const s=el("select",{"aria-label":Tr("Weigh-in {s}",{s:slot.toUpperCase()})});
+  for(const d of [...all].reverse()){const o=el("option",{value:keyOf(d)});o.textContent=label(d);if(keyOf(d)===CMP[slot])o.selected=true;s.append(o)}
+  s.onchange=()=>{CMP[slot]=s.value;render()};return s};
+ const tagA=el("span",{class:"tag"}),tagB=el("span",{class:"tag"});tagA.textContent="A";tagB.textContent="B";
+ const sw=el("button");sw.textContent="⇄ "+Tr("Swap");sw.onclick=()=>{[CMP.a,CMP.b]=[CMP.b,CMP.a];render()};
+ const c=el("div",{class:"cmp-controls"});c.append(tagA,sel("a"),sw,tagB,sel("b"));box.append(c);
+ const A=find(CMP.a),B=find(CMP.b);
+ const days=(T(B.t)-T(A.t))/DAY, ad=Math.abs(days);
+ const gap=el("div",{class:"note"});
+ gap.textContent=ad<1?(ad*24<1?Tr("{n} minutes apart",{n:Math.round(ad*1440)}):Tr("{n} hours apart",{n:Math.round(ad*24)})):(Tr(days>0?"{n} days from A to B":"{n} days from B to A",{n:Math.round(ad)})+
+  (ad>=60?" "+Tr("(about {m} months)",{m:(ad/30.44).toFixed(ad>=365?0:1)}):""));box.append(gap);
+ const rowsDef=[["Weight","weight","kg",2],["BMI","bmi","",1],["Body fat","fat_pct","%",1,"pts"],["Fat mass","fat_kg","kg",1],
+  ["Fat-free mass","ffm_kg","kg",1],["Fat mass index","fmi","kg/m²",1],["Fat-free mass index","ffmi","kg/m²",1],
+  ["Basal metabolism","bmr","kcal",0],["Impedance","impedance","Ω",0]];
+ const t=el("table",{class:"cmp-table"}),th=el("thead"),hr=el("tr");
+ for(const [x,cls] of [["",""],["A","n"],["B","n"],[Tr("Change, A → B"),"n"]]){const e=el("th",cls?{class:cls}:{});e.textContent=x;hr.append(e)}
+ th.append(hr);t.append(th);const tb=el("tbody");
+ for(const [name,k,u,dec,cu=u] of rowsDef){const tr=el("tr"),va=A[k],vb=B[k];
+  const fmt=v=>v==null?"–":v.toFixed(dec)+(u?" "+u:"");
+  let ch="–";if(va!=null&&vb!=null){const d=+(vb-va).toFixed(dec);ch=d===0?Tr("no change"):(d>0?"+":"−")+Math.abs(d).toFixed(dec)+(cu?" "+Tr(cu):"")}
+  for(const [v,cls] of [[Tr(name),""],[fmt(va),"n"],[fmt(vb),"n"],[ch,"n chg"]]){const e=el("td",cls?{class:cls}:{});e.textContent=v;tr.append(e)}
+  tb.append(tr)}
+ {const tr=el("tr");for(const [v,cls] of [[Tr("Body type"),""],[A.type?typeText(A):"–","n"],[B.type?typeText(B):"–","n"],[Tr(A.type===B.type?"same":"changed"),"n chg"]]){
+   const e=el("td",cls?{class:cls}:{});e.textContent=v;tr.append(e)}tb.append(tr)}
+ t.append(tb);box.append(t)}
+
+// ---- body type picture: fat class across, lean mass down ----
+const FAT_COLS=["Fat deficit","Normal fat","Excess fat","Obese"];
+const fatCol=c=>c.includes("deficit")?0:c==="Normal fat"?1:c==="Excess fat"?2:3;
+function figure(fat,lean,fill){   // a simple body: wider waist/hips with fat, broader shoulders/limbs with lean mass
+ const g=el("g",{fill,stroke:fill,"stroke-linecap":"round","stroke-linejoin":"round"});
+ const sh=15+lean*4, wa=8+fat*4.2, hp=10+fat*3.4, arm=3.2+fat*.9+lean*.9, leg=4.2+fat*1.1+lean*.8;
+ g.append(el("circle",{cx:0,cy:9,r:8,stroke:"none"}));
+ g.append(el("path",{d:`M ${-sh},22 C ${-sh-2},30 ${-wa-2},40 ${-wa},48 C ${-wa-1},54 ${-hp},58 ${-hp},62 L ${hp},62 C ${hp},58 ${wa+1},54 ${wa},48 C ${wa+2},40 ${sh+2},30 ${sh},22 C ${sh-6},19 ${-sh+6},19 ${-sh},22 Z`,"stroke-width":1}));
+ for(const k of [-1,1]){
+  g.append(el("line",{x1:k*(sh-1),y1:25,x2:k*(sh+3+fat*1.6),y2:58,"stroke-width":arm*2}));
+  g.append(el("line",{x1:k*(hp*.48),y1:62,x2:k*(hp*.5+1),y2:98,"stroke-width":leg*2}))}
+ return g}
+function bodyGrid(cur,tags={},compact=false){
+ const RH=compact?70:120, CW=110, CH=128, top=22, W=RH+CW*4, H=top+CH*2;
+ const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":Tr("Body type")+": "+(cur?typeText(cur):"–")});
+ svg.style.maxWidth=(compact?420:600)+"px";
+ FAT_COLS.forEach((n,i)=>{const t=el("text",{x:RH+CW*i+CW/2,y:14,"text-anchor":"middle"});t.textContent=Tr(n);svg.append(t)});
+ const cc=cur?fatCol(cur.fatClass):-1, cr=cur?(cur.leanLow?1:0):-1;
+ ["Adequate","Low"].forEach((lean,r)=>{
+  for(const [j,line] of [[0,lean],[1,"lean mass"]]){const t=el("text",{x:RH-10,y:top+CH*r+CH/2-4+j*14,"text-anchor":"end"});t.textContent=Tr(line);svg.append(t)}
+  for(let c=0;c<4;c++){const x=RH+CW*c, y=top+CH*r, on=c===cc&&r===cr;
+   svg.append(el("rect",{x:x+3,y:y+3,width:CW-6,height:CH-6,rx:10,fill:on?"var(--wash)":"none",
+    stroke:on?"var(--series-1)":"var(--grid)","stroke-width":on?2:1}));
+   const f=figure(c,r?0:1,on?"var(--series-1)":"var(--text-secondary)");
+   f.setAttribute("transform",`translate(${x+CW/2},${y+14}) scale(.95)`);if(!on)f.setAttribute("opacity",".3");svg.append(f);
+   const here=Object.entries(tags).filter(([,d])=>d&&fatCol(d.fatClass)===c&&(d.leanLow?1:0)===r).map(([k])=>k);
+   if(here.length){const t=el("text",{x:x+12,y:y+20,"font-weight":700});t.style.fill="var(--text-primary)";t.textContent=here.join(" ");svg.append(t)}
+   if(on&&cur.fatClass!==FAT_COLS[c]){const t=el("text",{x:x+CW/2,y:y+CH-10,"text-anchor":"middle"});t.textContent=Tr(cur.fatClass);svg.append(t)}}});
+ return svg}
+
+function bodyChart(rs){
+ const p=PROFILES.find(x=>x.name===person);const pts=rs.filter(d=>d.fmi!=null);
+ const card=el("div",{class:"card"});const h=el("h2");h.textContent=Tr("Body type");
+ const note=el("div",{class:"note"});note.textContent=Tr("Fat mass index (fat kg ÷ height²) across, fat-free mass index (everything else ÷ height²) up. Zones are the published fat classes; the dashed line is the low lean-mass cut-off. Because body fat here is estimated from BMI, your dots move along one path as your weight changes.");
+ const all=DATA.filter(d=>d.p===person), fd=k=>all.find(d=>keyOf(d)===k);
+ const lastAll=all[all.length-1];
+ const intro=el("div",{class:"note"});intro.textContent=Tr("Highlighted: your latest weigh-in{x}. A and B are the two weigh-ins in the comparison above.",{x:lastAll&&lastAll.type?" ("+typeText(lastAll)+")":""});
+ if(PDF)intro.textContent=Tr("Highlighted: your latest weigh-in{x}.",{x:lastAll&&lastAll.type?" ("+typeText(lastAll)+")":""});
+ card.append(h,intro);if(lastAll&&lastAll.type)card.append(bodyGrid(lastAll,{A:fd(CMP.a),B:fd(CMP.b)},!!PDF));
+ const h3=el("h2");h3.textContent=Tr("Body type chart");h3.style.marginTop="18px";card.append(h3,note);if(!p||!pts.length)return card;
+ const cuts=FMI_CUTS[p.male?"m":"f"], leanCut=p.male?17:15;
+ const W=CHW(),H=300,L=44,R=12,Tp=22,B=30;
+ const xs=pts.map(d=>d.fmi), ys=pts.map(d=>d.ffmi);
+ const x0=Math.max(0,Math.min(cuts[2]-1,Math.min(...xs)-1)), x1=Math.max(cuts[4]+1,Math.max(...xs)+1);
+ const y0=Math.min(leanCut-2,Math.min(...ys)-1), y1=Math.max(leanCut+4,Math.max(...ys)+1);
+ const sx=x=>L+(x-x0)/(x1-x0)*(W-L-R), sy=y=>Tp+(1-(y-y0)/(y1-y0))*(H-Tp-B);
+ const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":Tr("Fat mass index against fat-free mass index")});
+ const zones=[[x0,cuts[2],"Fat deficit"],[cuts[2],cuts[3],"Normal fat"],[cuts[3],cuts[4],"Excess fat"],[cuts[4],x1,"Obese"]];
+ zones.forEach(([a,b,name],i)=>{const xa=sx(Math.max(a,x0)),xb=sx(Math.min(b,x1));if(xb<=xa)return;
+  svg.append(el("rect",{x:xa,y:Tp,width:xb-xa,height:H-Tp-B,fill:i===1?"var(--wash)":"none",stroke:"var(--grid)"}));
+  const t=el("text",{x:(xa+xb)/2,y:Tp-8,"text-anchor":"middle"});t.textContent=Tr(name);svg.append(t)});
+ for(let v=Math.ceil(y0);v<=y1;v+=1){if(v%2)continue;const t=el("text",{x:L-8,y:sy(v)+4,"text-anchor":"end"});t.textContent=v;svg.append(t)}
+ for(let v=Math.ceil(x0);v<=x1;v+=1){if(sx(v)>W-R-110)continue;const t=el("text",{x:sx(v),y:H-10,"text-anchor":"middle"});t.textContent=v;svg.append(t)}
+ svg.append(el("line",{x1:L,x2:W-R,y1:sy(leanCut),y2:sy(leanCut),stroke:"var(--text-secondary)","stroke-dasharray":"5 4"}));
+ const lt=el("text",{x:W-R-4,y:sy(leanCut)-6,"text-anchor":"end"});lt.textContent=Tr("low lean mass below {n}",{n:leanCut});svg.append(lt);
+ const ax=el("text",{x:W-R,y:H-10,"text-anchor":"end"});ax.textContent=Tr("fat mass index →");svg.append(ax);
+ for(const d of pts.slice(0,-1)){const c=el("circle",{cx:sx(d.fmi),cy:sy(d.ffmi),r:3,fill:"var(--series-1)","fill-opacity":.3});
+  const tt=el("title");tt.textContent=fmtDT(T(d.t))+" · "+typeText(d);c.append(tt);c.style.cursor="pointer";c.onclick=()=>pick(d);svg.append(c)}
+ for(const [k,lab] of [[CMP.a,"A"],[CMP.b,"B"]]){const d=pts.find(q=>keyOf(q)===k);if(!d)continue;
+  const tx=el("text",{x:sx(d.fmi)+9,y:sy(d.ffmi)-7,"font-weight":700});tx.style.fill="var(--text-primary)";tx.textContent=lab;svg.append(tx)}
+ const last=pts[pts.length-1];
+ const lc=el("circle",{cx:sx(last.fmi),cy:sy(last.ffmi),r:7,fill:"var(--series-1)",stroke:"var(--surface-1)","stroke-width":2});
+ const lt2=el("title");lt2.textContent=Tr("Latest")+": "+fmtDT(T(last.t))+" · "+typeText(last);lc.append(lt2);svg.append(lc);
+ const lg=el("div",{class:"legend"});const s1=el("span"),s2=el("span");
+ s1.textContent="● "+Tr("latest")+": "+typeText(last);s2.textContent="○ "+Tr(PDF?"earlier weigh-ins in this range":"earlier weigh-ins in this range (click to compare)");lg.append(s1,s2);
+ card.append(lg,svg);return card}
+
+function rolling(pts,n=7){const win=[];   // average of the last n readings that count (skips excluded ones)
+ return pts.map(p=>{if(!p.ex){win.push(p.y);if(win.length>n)win.shift()}
+  return [p.x,win.length?win.reduce((a,b)=>a+b,0)/win.length:p.y]})}
+
+function chart(rs,[key,title,unit,dec,explain]){
+ const pts=rs.filter(d=>d[key]!=null).map(d=>({x:T(d.t),y:d[key],d,ex:excluded(d)}));
+ const goal=key==="weight"&&profOf(person)?profOf(person).goal_weight:null;
+ const card=el("div",{class:"card"});const h=el("h2");h.textContent=Tr(title)+" ("+unit+")";
+ const note=el("div",{class:"note"});note.textContent=Tr(explain);card.append(h,note);
+ if(pts.length<2){const e=el("div",{class:"empty"});e.textContent=Tr("Not enough readings in this range");card.append(e);return card}
+ const lg=el("div",{class:"legend"});const key2=(c,txt,ring)=>{const s=el("span");const v=el("svg",{width:12,height:12,viewBox:"0 0 12 12"});
+  v.style.width="12px";v.append(ring?el("circle",{cx:6,cy:6,r:4,fill:"var(--surface-1)",stroke:c,"stroke-width":2}):el("circle",{cx:6,cy:6,r:4,fill:c,"fill-opacity":.45}));
+  s.append(v,document.createTextNode(txt));return s};
+ const ln=el("span");const lv=el("svg",{width:16,height:12,viewBox:"0 0 16 12"});lv.style.width="16px";
+ lv.append(el("line",{x1:1,y1:6,x2:15,y2:6,stroke:"var(--series-1)","stroke-width":2,"stroke-linecap":"round"}));
+ ln.append(lv,document.createTextNode(Tr("7-reading average")));
+ lg.append(key2("var(--series-1)",Tr("Zepp history")),key2("var(--series-2)",Tr("Scale Log app"),true),ln);
+ if(pts.some(p=>p.ex)){const s=el("span");const v=el("svg",{width:12,height:12,viewBox:"0 0 12 12"});v.style.width="12px";
+  v.append(el("circle",{cx:6,cy:6,r:4,fill:"none",stroke:"var(--text-secondary)","stroke-width":1.5,"stroke-dasharray":"2 2"}));
+  s.append(v,document.createTextNode(Tr("left out of trends")));lg.append(s)}
+ if(goal){const s=el("span");const v=el("svg",{width:16,height:12,viewBox:"0 0 16 12"});v.style.width="16px";
+  v.append(el("line",{x1:1,y1:6,x2:15,y2:6,stroke:"var(--text-secondary)","stroke-width":1.5,"stroke-dasharray":"4 3"}));
+  s.append(v,document.createTextNode(Tr("goal {g} kg",{g:goal})));lg.append(s)}
+ card.append(lg);
+ const W=CHW(),H=230,L=44,R=12,Tp=10,B=26;
+ let x0=pts[0].x,x1=pts[pts.length-1].x;if(x1-x0<DAY)x1=x0+DAY;
+ let y0=Math.min(...pts.map(p=>p.y)),y1=Math.max(...pts.map(p=>p.y));
+ if(goal&&Math.abs(goal-(y0+y1)/2)<15){y0=Math.min(y0,goal);y1=Math.max(y1,goal)}  // show the goal unless it's far off
+ const pad=Math.max((y1-y0)*.12,.5);y0-=pad;y1+=pad;
+ const sx=x=>L+(x-x0)/(x1-x0)*(W-L-R), sy=y=>Tp+(1-(y-y0)/(y1-y0))*(H-Tp-B);
+ const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":Tr("{x} over time",{x:Tr(title)})});
+ const step=[.1,.2,.5,1,2,5,10,20,50,100].find(s=>(y1-y0)/s<=5)||200;
+ for(let v=Math.ceil(y0/step)*step;v<=y1;v+=step){svg.append(el("line",{x1:L,x2:W-R,y1:sy(v),y2:sy(v),stroke:"var(--grid)"}));
+  const t=el("text",{x:L-8,y:sy(v)+4,"text-anchor":"end"});t.textContent=+v.toFixed(2);svg.append(t)}
+ svg.append(el("line",{x1:L,x2:W-R,y1:H-B,y2:H-B,stroke:"var(--axis)"}));
+ const span=(x1-x0)/DAY, need=span/30.44/((W-L-R)/60), mstep=span<=120?0:[1,2,3,6,12,24].find(m=>m>=need)||24;
+ if(mstep){const d=new Date(x0);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);
+  for(;d.getTime()<=x1;d.setUTCMonth(d.getUTCMonth()+mstep)){if(mstep>1&&d.getUTCMonth()%mstep)continue;const x=sx(d.getTime());
+   const t=el("text",{x,y:H-8,"text-anchor":"middle"});t.textContent=d.toLocaleDateString(loc(),{month:"short",year:"2-digit",timeZone:TZ});svg.append(t)}}
+ else{for(let i=0;i<=4;i++){const ms=x0+(x1-x0)*i/4;const t=el("text",{x:sx(ms),y:H-8,"text-anchor":i==0?"start":i==4?"end":"middle"});
+   t.textContent=new Date(ms).toLocaleDateString(loc(),{day:"numeric",month:"short",timeZone:TZ});svg.append(t)}}
+ for(const [k,lab] of [[CMP.a,"A"],[CMP.b,"B"]]){const p=pts.find(q=>keyOf(q.d)===k);if(!p)continue;
+  svg.append(el("line",{x1:sx(p.x),x2:sx(p.x),y1:Tp+14,y2:H-B,stroke:"var(--text-secondary)","stroke-dasharray":"3 3"}));
+  const tx=el("text",{x:sx(p.x),y:Tp+8,"text-anchor":"middle","font-weight":700});tx.style.fill="var(--text-primary)";tx.textContent=lab;svg.append(tx)}
+ if(goal&&goal>=y0&&goal<=y1){svg.append(el("line",{x1:L,x2:W-R,y1:sy(goal),y2:sy(goal),stroke:"var(--text-secondary)","stroke-dasharray":"6 4"}));
+  const gt=el("text",{x:W-R-4,y:sy(goal)-5,"text-anchor":"end"});gt.textContent=Tr("goal {g} kg",{g:goal});svg.append(gt)}
+ for(const p of pts)if(p.ex)svg.append(el("circle",{cx:sx(p.x),cy:sy(p.y),r:4,fill:"none",stroke:"var(--text-secondary)","stroke-width":1.5,"stroke-dasharray":"2 2"}));
+ for(const p of pts)if(!p.ex&&p.d.s!=="logger")svg.append(el("circle",{cx:sx(p.x),cy:sy(p.y),r:3,fill:"var(--series-1)","fill-opacity":.35}));
+ const roll=rolling(pts);svg.append(el("path",{d:roll.filter((q,i)=>!pts[i].ex).map((q,i)=>(i?"L":"M")+sx(q[0]).toFixed(1)+","+sy(q[1]).toFixed(1)).join(""),
+  fill:"none",stroke:"var(--series-1)","stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
+ for(const p of pts)if(!p.ex&&p.d.s==="logger")svg.append(el("circle",{cx:sx(p.x),cy:sy(p.y),r:4.5,fill:"var(--surface-1)",stroke:"var(--series-2)","stroke-width":2}));
+ const cross=el("line",{y1:Tp,y2:H-B,stroke:"var(--axis)",visibility:"hidden"});
+ const dot=el("circle",{r:5,fill:"none",stroke:"var(--text-primary)","stroke-width":1.5,visibility:"hidden"});svg.append(cross,dot);
+ const hit=el("rect",{x:L,y:0,width:W-L-R,height:H,fill:"transparent",tabindex:0});svg.append(hit);card.append(svg);
+ const tip=el("div",{class:"tip"});card.append(tip);
+ const show=i=>{const p=pts[i],q=roll[i];cross.setAttribute("x1",sx(p.x));cross.setAttribute("x2",sx(p.x));cross.setAttribute("visibility","visible");
+  dot.setAttribute("cx",sx(p.x));dot.setAttribute("cy",sy(p.y));dot.setAttribute("visibility","visible");
+  tip.replaceChildren();const a=el("div");const b=el("b");b.textContent=p.y.toFixed(key==="weight"?2:dec)+" "+unit;
+  a.append(b,document.createTextNode("  "+(p.d.s==="logger"?Tr("Scale Log app"):"Zepp")));
+  const c=el("div",{class:"l"});c.textContent=Tr("Average")+" "+q[1].toFixed(dec)+" "+unit;
+  const e=el("div",{class:"l"});e.textContent=fmtDT(p.x)+(p.d.impedance?" · "+p.d.impedance+" Ω":"");tip.append(a,c,e);
+  const nt=noteText(noteOf(p.d));if(nt||p.ex){const n=el("div",{class:"l"});n.textContent=(p.ex?Tr("Left out of trends"):"")+(p.ex&&nt?" · ":"")+nt;tip.append(n)}
+  tip.style.display="block";const r=svg.getBoundingClientRect(),px=sx(p.x)/W*r.width;
+  tip.style.left=Math.min(px+svg.offsetLeft+12,card.clientWidth-tip.offsetWidth-8)+"px";tip.style.top=(svg.offsetTop+8)+"px"};
+ let cur=pts.length-1;
+ const near=mx=>{let bi=0,bd=1e18;pts.forEach((p,i)=>{const dd=Math.abs(sx(p.x)-mx);if(dd<bd){bd=dd;bi=i}});return bi};
+ hit.style.cursor="pointer";hit.addEventListener("click",()=>pick(pts[cur].d));
+ hit.addEventListener("keydown",ev=>{if(ev.key==="Enter")pick(pts[cur].d)});
+ hit.addEventListener("pointermove",ev=>{const r=svg.getBoundingClientRect();cur=near((ev.clientX-r.left)/r.width*W);show(cur)});
+ const hide=()=>{tip.style.display="none";cross.setAttribute("visibility","hidden");dot.setAttribute("visibility","hidden")};
+ hit.addEventListener("pointerleave",hide);hit.addEventListener("blur",hide);hit.addEventListener("focus",()=>show(cur));
+ hit.addEventListener("keydown",ev=>{if(ev.key==="ArrowLeft")cur=Math.max(0,cur-1);else if(ev.key==="ArrowRight")cur=Math.min(pts.length-1,cur+1);else return;show(cur);ev.preventDefault()});
+ return card}
+
+function noteEditor(d,done){const n=noteOf(d)||{},tags=new Set(n.tags||[]);const box=el("div",{class:"ed"});
+ const chips=el("div",{class:"chips"});for(const t of TAGS){const c=el("button",{class:"chip","aria-pressed":tags.has(t)});c.textContent=Tr(t);
+  c.onclick=()=>{tags.has(t)?tags.delete(t):tags.add(t);c.setAttribute("aria-pressed",tags.has(t))};chips.append(c)}
+ const txt=el("input",{type:"text",placeholder:Tr("Note (optional)"),"aria-label":Tr("Note")});txt.value=n.text||"";
+ const exl=el("label");const ex=el("input",{type:"checkbox"});ex.checked=!!n.exclude;
+ exl.append(ex,document.createTextNode(" "+Tr("Leave out of averages, trends and rates (for an unusual reading)")));exl.style.fontSize="13px";
+ const row=el("div",{class:"ctl"});const ok=el("button",{class:"btn"});ok.textContent=Tr("Save note");const no=el("button",{class:"btn"});no.textContent=Tr("Cancel");
+ ok.onclick=()=>{setNote(d,{tags:[...tags],text:txt.value.trim(),exclude:ex.checked});done()};no.onclick=()=>done();
+ row.append(ok,no);box.append(chips,txt,exl,row);return box}
+function table(rs){const tb=$("#tbody");tb.replaceChildren();const f=(v,d)=>v==null?"–":v.toFixed(d);
+ for(const d of rs.slice(-20).reverse()){const tr=el("tr",{class:"pick"+(excluded(d)?" ex":""),tabindex:0});
+  tr.onclick=()=>pick(d);tr.onkeydown=e=>{if(e.key==="Enter")pick(d)};
+  const tag=keyOf(d)===CMP.a?"A":keyOf(d)===CMP.b?"B":"";
+  for(const [v,cls] of [[fmtDT(T(d.t)),"",tag],[d.s==="logger"?Tr("Scale Log app"):"Zepp"],[f(d.weight,2),"n"],[f(d.bmi,1),"n"],
+   [f(d.fat_pct,1),"n"],[d.impedance==null?"–":String(d.impedance),"n"]]){const td=el("td",cls?{class:cls}:{});
+   td.textContent=v;tr.append(td)}
+  if(tag){const g=el("span",{class:"tag"});g.textContent=tag;tr.firstChild.prepend(g)}
+  const nc=el("td",{class:"note-cell"});const nt=noteText(noteOf(d));
+  nc.textContent=(excluded(d)?Tr("left out")+" · ":"")+nt+" ";const nb=el("button",{class:"btn small","aria-label":Tr("Edit note")});
+  nb.textContent=Tr(nt||excluded(d)?"Edit":"Note");nb.onkeydown=e=>e.stopPropagation();nb.onclick=e=>{e.stopPropagation();editing=editing===keyOf(d)?null:keyOf(d);render()};
+  nc.append(nb);tr.append(nc);tb.append(tr);
+  if(editing===keyOf(d)){const er=el("tr",{class:"edrow"}),td=el("td",{colspan:7});
+   td.append(noteEditor(d,()=>{editing=null;render()}));er.append(td);tb.append(er)}}}
+
+// ---- trend, goal and calories ----
+const signed=(x,dec)=>{const r=+x.toFixed(dec);return (r>0?"+":r<0?"−":"±")+Math.abs(r).toFixed(dec)};
+const ACT={sedentary:[1.53,"Sedentary or light","desk job, little exercise"],
+ active:[1.76,"Active or moderately active","on your feet a lot, or about an hour of exercise a day"],
+ vigorous:[2.25,"Vigorous","hard physical work or long daily training"]};
+function mini(k,v,unit,e){const c=el("div"),a=el("div",{class:"k"}),b=el("div",{class:"v"}),x=el("div",{class:"e"});
+ a.textContent=k;b.textContent=v;if(unit){const u=el("small");u.textContent=" "+unit;b.append(u)}x.textContent=e;c.append(a,b,x);return c}
+function fitLine(ps){const n=ps.length,mx=ps.reduce((s,q)=>s+q[0],0)/n,my=ps.reduce((s,q)=>s+q[1],0)/n;
+ let sxy=0,sxx=0;for(const [x,y] of ps){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2}const b=sxx?sxy/sxx:0;return {b,a:my-b*mx}}
+function trend(){
+ const box=$("#trend");box.replaceChildren();const p=profOf(person);
+ const h=el("h2");h.textContent=Tr("Trend and calories");box.append(h);if(!p)return;
+ const every=DATA.filter(d=>d.p===person);
+ let use=every.filter(d=>d.weight!=null&&!excluded(d));if(when==="morning")use=use.filter(d=>hourOf(T(d.t))<12);
+ if(!use.length){const e=el("div",{class:"empty"});e.textContent=Tr("No weigh-ins yet");box.append(e);return}
+ const last=use[use.length-1],end=T(last.t),win=use.filter(d=>T(d.t)>=end-28*DAY);
+ let rate=null,now=last.weight;
+ if(win.length>=4&&(end-T(win[0].t))/DAY>=10){const f=fitLine(win.map(d=>[(T(d.t)-end)/DAY,d.weight]));rate=f.b*7;now=f.a}
+ const n=el("div",{class:"note"});n.textContent=Tr("Uses the 4 weeks up to {d}{m}, without readings you left out. A steady loss of 0.25–1 kg a week is the range usually advised.",
+  {d:fmtD(end),m:when==="morning"?Tr(", mornings only"):""});box.append(n);
+ const g=el("div",{class:"mini"});box.append(g);
+ const lastAll=every[every.length-1],ago=Math.floor((Date.now()-T(lastAll.t))/DAY);
+ g.append(mini(Tr("Last weigh-in"),ago<1?Tr("today"):ago===1?Tr("yesterday"):Tr("{n} days ago",{n:ago}),"",fmtDT(T(lastAll.t))));
+ g.append(mini(Tr("Rate, last 4 weeks"),rate==null?"–":signed(rate,2),rate==null?"":Tr("kg/week"),
+  rate==null?Tr("Needs 4 weigh-ins spread over at least 10 days"):Tr("{n} weigh-ins, {a} to {b}",{n:win.length,a:fmtD(T(win[0].t)),b:fmtD(end)})));
+ const goal=p.goal_weight;let gtxt=Tr("Set one below to see when you'd reach it");
+ if(goal){const diff=goal-now,k=Math.abs(diff).toFixed(1);
+  if(Math.abs(diff)<.3)gtxt=Tr("You're there");
+  else if(rate==null)gtxt=Tr("{k} kg to go; no trend yet to project from",{k});
+  else if(Math.abs(rate)<.05)gtxt=Tr("{k} kg to go; weight is flat, so no date",{k});
+  else if(Math.sign(rate)!==Math.sign(diff))gtxt=Tr("{k} kg to go; moving away from it at the moment",{k});
+  else{const wk=diff/rate;gtxt=wk>104?Tr("{k} kg to go; over 2 years away at this rate",{k}):Tr("{k} kg to go; around {d} at this rate",{k,d:fmtD(end+wk*7*DAY)})}}
+ g.append(mini(Tr("Goal"),goal?goal.toFixed(1):"–",goal?"kg":"",gtxt));
+ const act=ACT[p.activity]||ACT.sedentary;
+ if(last.bmr)g.append(mini(Tr("Daily calories"),String(Math.round(last.bmr*act[0])),"kcal",
+  Tr("basal {b} × {p} ({a})",{b:Math.round(last.bmr),p:act[0],a:Tr(act[1]).toLocaleLowerCase(loc())+(p.activity?"":Tr(", assumed"))})));
+ if(rate!=null){const kc=rate*7700/7;g.append(mini(Tr("Energy balance, rough"),Math.abs(kc)<50?"≈ 0":"≈ "+signed(Math.round(kc/10)*10,0),Math.abs(kc)<50?"":Tr("kcal/day"),
+  Tr(Math.abs(kc)<50?"eating about what you use":kc<0?"eating about this much less than you use":"eating about this much more than you use")))}
+ const c=el("div",{class:"ctl"});box.append(c);
+ const al=el("label");al.textContent=Tr("Activity level");const sel=el("select");
+ for(const [k,[pal,name,ex]] of Object.entries(ACT)){const o=el("option",{value:k});o.textContent=Tr(name)+" ("+Tr(ex)+")";if(k===(p.activity||"sedentary"))o.selected=true;sel.append(o)}
+ sel.onchange=()=>{p.activity=sel.value;save({action:"setProfile",name:p.name,activity:sel.value});render()};al.append(sel);
+ const gl=el("label");gl.textContent=Tr("Goal weight");const gi=el("input",{type:"number",step:"0.1",min:"30",max:"250","aria-label":Tr("Goal weight in kg")});
+ if(goal)gi.value=goal;const gu=el("span");gu.textContent="kg";const gb=el("button",{class:"btn"});gb.textContent=Tr("Set");
+ gb.onclick=()=>{const v=parseFloat(gi.value);if(!(v>=30&&v<=250)){toast(Tr("Enter a goal between 30 and 250 kg"));return}
+  p.goal_weight=+v.toFixed(1);save({action:"setProfile",name:p.name,goal_weight:p.goal_weight});render()};
+ gl.append(gi,gu,gb);if(goal){const x=el("button",{class:"btn"});x.textContent=Tr("Clear");
+  x.onclick=()=>{p.goal_weight=null;save({action:"setProfile",name:p.name,goal_weight:null});render()};gl.append(x)}
+ const rl=el("label");rl.textContent=Tr("Remind after");const ri=el("input",{type:"number",min:"0",max:"30",step:"1","aria-label":Tr("Reminder days")});
+ ri.value=SETTINGS.remind_days??3;const ru=el("span");ru.textContent=Tr("days without a weigh-in (everyone; 0 = off)");
+ ri.onchange=()=>{const v=Math.max(0,Math.min(30,parseInt(ri.value)||0));SETTINGS.remind_days=v;ri.value=v;save({action:"setSettings",remind_days:v})};
+ rl.append(ri,ru);c.append(al,gl,rl)}
+
+// ---- waist and shape (typed in by hand) ----
+function shape(m,p){const h=p.height,o={whtr:m.waist/h,rfm:(p.male?64:76)-20*h/m.waist};
+ if(m.hip)o.whr=m.waist/m.hip;
+ if(p.male&&m.neck&&m.waist>m.neck)o.navy=495/(1.0324-0.19077*Math.log10(m.waist-m.neck)+0.15456*Math.log10(h))-450;
+ if(!p.male&&m.neck&&m.hip)o.navy=495/(1.29579-0.35004*Math.log10(m.waist+m.hip-m.neck)+0.22100*Math.log10(h))-450;
+ return o}
+function waistChart(ms,p){const W=CHW(),H=190,L=44,R=12,Tp=12,B=26,ref=p.height*.5;
+ const xs=ms.map(m=>T(m.date+"T12:00:00")),ys=ms.map(m=>m.waist);
+ let x0=Math.min(...xs),x1=Math.max(...xs);if(x1-x0<DAY)x1=x0+DAY;
+ let y0=Math.min(...ys),y1=Math.max(...ys);if(Math.abs(ref-(y0+y1)/2)<15){y0=Math.min(y0,ref);y1=Math.max(y1,ref)}
+ const pad=Math.max((y1-y0)*.15,1);y0-=pad;y1+=pad;
+ const sx=x=>L+(x-x0)/(x1-x0)*(W-L-R),sy=y=>Tp+(1-(y-y0)/(y1-y0))*(H-Tp-B);
+ const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":Tr("Waist over time")});
+ const step=[.5,1,2,5,10,20].find(s=>(y1-y0)/s<=5)||50;
+ for(let v=Math.ceil(y0/step)*step;v<=y1;v+=step){svg.append(el("line",{x1:L,x2:W-R,y1:sy(v),y2:sy(v),stroke:"var(--grid)"}));
+  const t=el("text",{x:L-8,y:sy(v)+4,"text-anchor":"end"});t.textContent=+v.toFixed(1);svg.append(t)}
+ svg.append(el("line",{x1:L,x2:W-R,y1:H-B,y2:H-B,stroke:"var(--axis)"}));
+ [[x0,"start"],[x1,"end"]].forEach(([x,a])=>{const t=el("text",{x:sx(x),y:H-8,"text-anchor":a});t.textContent=fmtD(x);svg.append(t)});
+ if(ref>=y0&&ref<=y1){svg.append(el("line",{x1:L,x2:W-R,y1:sy(ref),y2:sy(ref),stroke:"var(--text-secondary)","stroke-dasharray":"6 4"}));
+  const t=el("text",{x:W-R-4,y:sy(ref)-5,"text-anchor":"end"});t.textContent=Tr("waist-to-height 0.5 = {c} cm",{c:ref.toFixed(1)});svg.append(t)}
+ svg.append(el("path",{d:ms.map((m,i)=>(i?"L":"M")+sx(xs[i]).toFixed(1)+","+sy(m.waist).toFixed(1)).join(""),fill:"none",stroke:"var(--series-1)","stroke-width":2,"stroke-linejoin":"round"}));
+ ms.forEach((m,i)=>{const g=el("g");g.append(el("circle",{cx:sx(xs[i]),cy:sy(m.waist),r:4.5,fill:"var(--series-1)",stroke:"var(--surface-1)","stroke-width":2}),
+  el("circle",{cx:sx(xs[i]),cy:sy(m.waist),r:12,fill:"transparent"}));const t=el("title");t.textContent=Tr("{d} · waist {w} cm",{d:fmtD(xs[i]),w:m.waist});g.append(t);svg.append(g)});
+ return svg}
+function waist(){
+ const box=$("#waist");box.replaceChildren();const p=profOf(person);
+ const h=el("h2");h.textContent=Tr("Waist and shape");box.append(h);if(!p)return;
+ const n=el("div",{class:"note"});n.textContent=Tr("Optional, about once a month. Measure standing, after breathing out, tape level and snug: waist halfway between your lowest rib and the top of your hip bone, hip around the widest part of your bottom, neck just below the larynx. Waist alone gives waist-to-height and relative fat mass; add hip and neck for the rest.");box.append(n);
+ const ms=MEASURES.filter(m=>m.p===person&&m.waist).sort((a,b)=>a.date<b.date?-1:1);
+ if(ms.length){const m=ms[ms.length-1],prev=ms[ms.length-2],o=shape(m,p),g=el("div",{class:"mini"});
+  const near=DATA.filter(d=>d.p===person&&d.fat_pct!=null).map(d=>[Math.abs(T(d.t)-T(m.date+"T12:00:00")),d]).sort((a,b)=>a[0]-b[0])[0];
+  const cun=near&&near[0]<14*DAY?near[1].fat_pct:null;
+  g.append(mini(Tr("Waist"),m.waist.toFixed(1),"cm",fmtD(T(m.date+"T12:00:00"))+(prev?" · "+Tr("{d} cm since {when}",{d:signed(m.waist-prev.waist,1),when:fmtD(T(prev.date+"T12:00:00"))}):"")),
+   mini(Tr("Waist-to-height"),o.whtr.toFixed(2),"",Tr(o.whtr>=.6?"0.6 or more: high health risk":o.whtr>=.5?"0.5–0.59: increased health risk":o.whtr>=.4?"below 0.5: no increased risk":"below 0.4")),
+   mini(Tr("Relative fat mass"),o.rfm.toFixed(1),"%",cun==null?Tr("body fat estimated from waist"):Tr("weight-based estimate (CUN-BAE) {v} %",{v:cun.toFixed(1)})));
+  const cut=p.male?.9:.85;
+  g.append(o.whr?mini(Tr("Waist-to-hip"),o.whr.toFixed(2),"",Tr(o.whr>=cut?"{c} or more: substantially increased risk":"below the {c} risk cut-off",{c:cut.toFixed(2)})):mini(Tr("Waist-to-hip"),"–","",Tr("add a hip measurement")));
+  g.append(o.navy?mini(Tr("US Navy body fat"),o.navy.toFixed(1),"%",Tr(p.male?"from waist, neck and height":"from waist, neck, hip and height")):mini(Tr("US Navy body fat"),"–","",Tr(p.male?"add neck measurements":"add neck and hip measurements")));
+  box.append(g);if(ms.length>=2)box.append(waistChart(ms,p))}
+ const f=el("div",{class:"ctl"});const inp=(lab,attrs)=>{const l=el("label");l.textContent=Tr(lab);const i=el("input",attrs);l.append(i);f.append(l);return i};
+ const di=inp("Date",{type:"date",max:dayOf(Date.now())});di.value=dayOf(Date.now());
+ const wi=inp("Waist cm",{type:"number",step:"0.5",min:"40",max:"200"}),hi=inp("Hip cm",{type:"number",step:"0.5",min:"50",max:"200",placeholder:Tr("optional")}),
+  ni=inp("Neck cm",{type:"number",step:"0.5",min:"20",max:"70",placeholder:Tr("optional")});
+ const sb=el("button",{class:"btn"});sb.textContent=Tr("Save measurement");f.append(sb);box.append(f);
+ sb.onclick=()=>{const w=parseFloat(wi.value),hp=parseFloat(hi.value)||null,nk=parseFloat(ni.value)||null;
+  if(!/^\d{4}-\d\d-\d\d$/.test(di.value)){toast(Tr("Pick a date"));return}
+  if(!(w>=40&&w<=200)){toast(Tr("Enter a waist between 40 and 200 cm"));return}
+  if(hp&&!(hp>=50&&hp<=200)||nk&&!(nk>=20&&nk<=70)){toast(Tr("Check the hip and neck numbers"));return}
+  for(let i=MEASURES.length-1;i>=0;i--)if(MEASURES[i].p===person&&MEASURES[i].date===di.value)MEASURES.splice(i,1);
+  MEASURES.push({date:di.value,p:person,waist:w,hip:hp,neck:nk});
+  save({action:"addMeasurement",date:di.value,person,waist:w,hip:hp,neck:nk});render()};
+ if(ms.length){const t=el("table"),hd=el("tr");for(const [x,c] of [["Date",""],["Waist cm","n"],["Hip cm","n"],["Neck cm","n"],["Waist-to-height","n"],["",""]]){
+   const e=el("th",c?{class:c}:{});e.textContent=Tr(x);hd.append(e)}const th=el("thead");th.append(hd);t.append(th);const tb=el("tbody");
+  for(const m of [...ms].reverse()){const tr=el("tr");
+   for(const [v,c] of [[fmtD(T(m.date+"T12:00:00")),""],[m.waist.toFixed(1),"n"],[m.hip?m.hip.toFixed(1):"–","n"],[m.neck?m.neck.toFixed(1):"–","n"],[(m.waist/p.height).toFixed(2),"n"]]){
+    const e=el("td",c?{class:c}:{});e.textContent=v;tr.append(e)}
+   const dt=el("td");dt.style.textAlign="right";const db=el("button",{class:"btn small"});db.textContent=Tr("Delete");
+   db.onclick=()=>{if(!confirm(Tr("Delete the {d} measurement?",{d:fmtD(T(m.date+"T12:00:00"))})))return;MEASURES.splice(MEASURES.indexOf(m),1);
+    save({action:"deleteMeasurement",date:m.date,person});render()};dt.append(db);tr.append(dt);tb.append(tr)}
+  t.append(tb);box.append(t)}}
+
+function render(){seg("#people",PEOPLE.map(p=>[p,p==="me"?Tr("Me"):p]),person,v=>{person=v;CMP.a=CMP.b=null;CMP.next="a"});
+ seg("#range",RANGES.map(r=>[r[0],Tr(r[0])]),range,v=>range=v);
+ seg("#when",WHEN.map(([v,l])=>[v,Tr(l)]),when,v=>when=v);
+ $("#lang").style.display=Object.keys(TRANSLATIONS).length?"":"none";
+ seg("#lang",[["en","English"],...Object.entries(TRANSLATIONS).map(([k,v])=>[k,v._name||k])],LANG,v=>{LANG=v;try{localStorage.setItem("lang",v)}catch(e){}
+  if(BRIDGE)BRIDGE.postMessage({action:"setSettings",lang:v});applyStatic()});
+ const rs=rows();tiles(rs);trend();if(!PDF)compare();
+ if(PDF)$("#pdfhead").textContent=(person==="me"?Tr("Me"):person)+" · "+(range==="All"?Tr("all time"):Tr("last {r}",{r:Tr(range)}))+
+  (when==="morning"?Tr(", mornings only"):"")+" · "+Tr("exported {d}",{d:fmtDT(Date.now())});const c=$("#charts");c.replaceChildren(bodyChart(rs),...METRICS.map(m=>chart(rs,m)));
+ waist();table(rs);peopleCard();document.querySelector(".viz-root").classList.toggle("no-people",!PROFILES.length)}
+
+// ---- people: profiles the formulas need, and the weight used to tell people apart ----
+let editingPerson=null;
+function peopleCard(){
+ const box=$("#people-card");box.replaceChildren();const h=el("h2");h.textContent=Tr("People");box.append(h);
+ if(!PROFILES.length){const w=el("div",{class:"welcome"});w.textContent=Tr("Welcome! Add everyone who uses the scale, then step on it barefoot.");box.append(w)}
+ const n=el("div",{class:"note"});n.textContent=Tr("Height, birth month and sex are used by the formulas. Scale Log tells people apart by weight: a weigh-in goes to the person whose last weight is closest (within 6 kg), so enter a rough current weight.");box.append(n);
+ if(PROFILES.length){const t=el("table"),hr=el("tr");for(const [x,c] of [["Name",""],["Height cm","n"],["Born",""],["Sex",""],["Last weight kg","n"],["",""]]){const e=el("th",c?{class:c}:{});e.textContent=Tr(x);hr.append(e)}
+  const th=el("thead");th.append(hr);t.append(th);const tb=el("tbody");
+  for(const p of PROFILES){const tr=el("tr");
+   for(const [v,c] of [[p.name==="me"?Tr("Me"):p.name,""],[String(p.height),"n"],[p.birth,""],[Tr(p.male?"Male":"Female"),""],[p.last_weight!=null?(+p.last_weight).toFixed(2):"–","n"]]){
+    const e=el("td",c?{class:c}:{});e.textContent=v;tr.append(e)}
+   const a=el("td");a.style.textAlign="right";const eb=el("button",{class:"btn small"});eb.textContent=Tr("Edit");eb.onclick=()=>{editingPerson=p.name;render()};
+   const rb=el("button",{class:"btn small"});rb.textContent=Tr("Remove");rb.style.marginLeft="6px";
+   rb.onclick=()=>{if(!confirm(Tr("Remove {n}? Their weigh-ins stay in the data files but won't show until a person with this name is added again.",{n:p.name})))return;
+    save({action:"deletePerson",name:p.name});PROFILES.splice(PROFILES.indexOf(p),1);render()};
+   a.append(eb,rb);tr.append(a);tb.append(tr)}
+  t.append(tb);box.append(t)}
+ const cur=PROFILES.find(p=>p.name===editingPerson);
+ const f=el("div",{class:"ctl"});const field=(lab,attrs)=>{const l=el("label");l.textContent=Tr(lab);const i=el(attrs.tag||"input",attrs.tag?{}:attrs);l.append(i);f.append(l);return i};
+ const ni=field("Name",{type:"text",maxlength:"30"}),hi=field("Height cm",{type:"number",min:"100",max:"230",step:"0.5"}),
+  bi=field("Born",{type:"month",max:dayOf(Date.now()).slice(0,7)}),si=field("Sex",{tag:"select"}),wi=field("Weight kg",{type:"number",min:"20",max:"250",step:"0.1"});
+ for(const [v,l] of [["m","Male"],["f","Female"]]){const o=el("option",{value:v});o.textContent=Tr(l);si.append(o)}
+ if(cur){ni.value=cur.name;ni.disabled=true;hi.value=cur.height;bi.value=cur.birth;si.value=cur.male?"m":"f";if(cur.last_weight!=null)wi.value=cur.last_weight}
+ const sb=el("button",{class:"btn"});sb.textContent=Tr(cur?"Save changes":"Add person");f.append(sb);
+ if(cur){const cb=el("button",{class:"btn"});cb.textContent=Tr("Cancel");cb.onclick=()=>{editingPerson=null;render()};f.append(cb)}
+ sb.onclick=()=>{const name=ni.value.trim(),height=parseFloat(hi.value),w=parseFloat(wi.value);
+  if(!name||/[,"\n]/.test(name)||name==="other"){toast(Tr("Enter a name without commas or quotes"));return}
+  if(!cur&&PROFILES.some(p=>p.name===name)){toast(Tr("There is already a person called {n}",{n:name}));return}
+  if(!(height>=100&&height<=230)){toast(Tr("Enter a height between 100 and 230 cm"));return}
+  if(!/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(bi.value)){toast(Tr("Pick a birth month"));return}
+  if(!(w>=20&&w<=250)){toast(Tr("Enter a weight between 20 and 250 kg"));return}
+  const prof={name,height,birth:bi.value,male:si.value==="m",last_weight:w};
+  if(cur)Object.assign(cur,prof);else PROFILES.push(Object.assign(prof,{activity:null,goal_weight:null}));
+  if(!PEOPLE.includes(name))PEOPLE.push(name);if(!person)person=name;editingPerson=null;
+  save(Object.assign({action:"setPerson"},prof));DATA.filter(d=>d.p===name).forEach(derive);render()};
+ box.append(f)}
+$("#export").onclick=()=>{if(BRIDGE)BRIDGE.postMessage({action:"exportPDF",person,range,when,lang:LANG});
+ else toast(Tr("PDF export works in the Scale Log app."))};
+if(PDF){document.body.classList.add("pdf");if(PEOPLE.includes(PDF.person))person=PDF.person;
+ range=PDF.range||range;when=PDF.when||when;if(TRANSLATIONS[PDF.lang])LANG=PDF.lang}
+applyStatic();render();
+new MutationObserver(ms=>{for(const m of ms){if(m.type==="characterData")decimals(m.target);else m.addedNodes.forEach(decimals)}})
+ .observe(document.body,{subtree:true,childList:true,characterData:true});
+decimals(document.body);
+
+// ---- live weigh-in overlay: driven by the app via window.scaleLive({phase, weight, person, row}) ----
+const LV={phase:null,target:0,shown:0,raf:null,hideT:null};
+const lv=id=>document.getElementById("lv-"+id);
+function lvTween(){const d=LV.target-LV.shown;
+ LV.shown=Math.abs(d)<.004?LV.target:LV.shown+d*.18;lv("num").textContent=LV.shown.toFixed(2);
+ LV.raf=LV.shown===LV.target?null:requestAnimationFrame(lvTween)}
+function lvSteps(ph){const i=["weighing","measuring","done"].indexOf(ph);
+ lv("steps").querySelectorAll("span").forEach((s,j)=>s.className=j<i?"ok":j===i?"cur":"")}
+function lvHide(){$("#live").classList.remove("on");LV.phase=null;clearTimeout(LV.hideT)}
+function lvPrev(row,key){const v=DATA.filter(d=>d.p===row.p&&d!==row&&d.t<row.t&&d[key]!=null);return v.length?v[v.length-1]:null}
+function lvAgo(a,b){const days=Math.floor((T(b)-T(a))/DAY);return days<1?Tr("earlier today"):days===1?Tr("yesterday"):Tr("{n} days ago",{n:days})}
+function lvChange(row,key,unit,dec){const p=lvPrev(row,key);if(!p)return Tr("First measurement");
+ const d=+(row[key]-p[key]).toFixed(dec);
+ const a=lvAgo(p.t,row.t);return d===0?Tr("Same as last time ({a})",{a}):Tr("{d} since last time ({a})",{d:(d>0?"+":"−")+Math.abs(d).toFixed(dec)+(unit?" "+Tr(unit):""),a})}
+function lvCard(k,v,e){const c=el("div"),a=el("div",{class:"k"}),b=el("div",{class:"v"}),x=el("div",{class:"e"});
+ a.textContent=k;b.textContent=v;x.textContent=e;c.append(a,b,x);return c}
+
+window.scaleLive=function(ev){
+ const box=$("#live");clearTimeout(LV.hideT);
+ if(ev.phase==="off"){
+  if(LV.phase==="weighing"||LV.phase==="measuring"){LV.phase="off";box.dataset.phase="off";
+   lv("msg").textContent=Tr("You stepped off before it finished");lv("hint").textContent=Tr("Nothing was saved. Step on again and stand still.");
+   LV.hideT=setTimeout(lvHide,5000)}
+  return}
+ if(!LV.phase||LV.phase==="off"||(LV.phase==="done"&&ev.phase!=="done")){   // a new weigh-in starts
+  lv("res").replaceChildren();lv("res").classList.remove("show");lv("tags").replaceChildren();LV.shown=0;lv("num").textContent="0.00"}
+ LV.phase=ev.phase;box.dataset.phase=ev.phase;box.classList.add("on");lvSteps(ev.phase);
+ if(ev.weight){LV.target=ev.weight;if(!LV.raf)LV.raf=requestAnimationFrame(lvTween)}
+ lv("who").textContent=ev.person?(ev.person==="me"?Tr("Weighing you"):Tr("Weighing {n}",{n:ev.person})):"";
+ if(ev.phase==="weighing"){lv("msg").textContent=Tr("Stand still…");lv("hint").textContent=Tr("Reading your weight")}
+ else if(ev.phase==="measuring"){lv("msg").textContent=Tr("Measuring impedance");
+  lv("hint").textContent=Tr("Keep standing barefoot for a few more seconds")}
+ else if(ev.phase==="done"&&ev.row){
+  const r=derive(ev.row);if(!DATA.includes(r)&&!DATA.some(d=>d.t===r.t&&d.p===r.p))DATA.push(r);
+  if(!PEOPLE.includes(r.p))PEOPLE.push(r.p);person=r.p;CMP.a=CMP.b=null;CMP.next="a";render();
+  LV.target=r.weight;if(!LV.raf)LV.raf=requestAnimationFrame(lvTween);
+  lv("who").textContent=r.p==="me"?Tr("Your results"):Tr("{n}’s results",{n:r.p});
+  lv("msg").textContent=Tr("Saved");
+  const res=lv("res");res.replaceChildren(lvCard(Tr("Weight"),r.weight.toFixed(2)+" kg",lvChange(r,"weight","kg",2)));
+  if(r.fat_pct!=null)res.append(
+   lvCard(Tr("Body fat"),r.fat_pct.toFixed(1)+" %",Tr("{k} kg of fat",{k:r.fat_kg.toFixed(1)})+" · "+lvChange(r,"fat_pct","pts",1)),
+   lvCard(Tr("BMI"),r.bmi.toFixed(1),lvChange(r,"bmi","",1)),
+   lvCard(Tr("Basal metabolism"),Math.round(r.bmr)+" kcal",Tr("Calories per day at complete rest")),
+   lvCard(Tr("Body type"),Tr(r.fatClass),Tr(r.leanLow?"Low lean mass":"Adequate lean mass")+(lvPrev(r,"type")&&lvPrev(r,"type").type!==r.type?" · "+Tr("changed since last time"):"")));
+  if(r.type){const g=el("div",{class:"lv-grid"});const prev=lvPrev(r,"type");g.append(bodyGrid(r,prev&&prev.type!==r.type?{before:prev}:{},true));res.append(g)}
+  if(r.impedance)lv("hint").textContent=Tr("Added to your history, impedance {i} Ω. Close this to see the charts.",{i:r.impedance});
+  else{lv("steps").children[1].className="";
+   lv("hint").textContent=Tr("Impedance wasn't measured this time. Stand barefoot until the number stops blinking.")}
+  setTimeout(()=>res.classList.add("show"),350);
+  lvTags(r);
+  LV.hideT=setTimeout(lvHide,30000)}
+};
+function lvTags(r){const box=lv("tags");box.replaceChildren();const k=el("div",{class:"k"});
+ k.textContent=Tr("Anything unusual? Tap to tag this weigh-in.");const chips=el("div",{class:"chips"});
+ const cur=()=>noteOf(r)||{tags:[],text:"",exclude:false};
+ const mk=(label,on,toggle)=>{const c=el("button",{class:"chip","aria-pressed":on});c.textContent=label;
+  c.onclick=()=>{const n=JSON.parse(JSON.stringify(cur()));n.tags=n.tags||[];toggle(n);setNote(r,n);render();
+   c.setAttribute("aria-pressed",String(!(c.getAttribute("aria-pressed")==="true")));clearTimeout(LV.hideT);LV.hideT=setTimeout(lvHide,30000)};return c};
+ for(const t of TAGS)chips.append(mk(Tr(t),(cur().tags||[]).includes(t),n=>{n.tags=n.tags.includes(t)?n.tags.filter(x=>x!==t):[...n.tags,t]}));
+ chips.append(mk(Tr("leave out of trends"),!!cur().exclude,n=>{n.exclude=!n.exclude}));box.append(k,chips)}
+lv("close").onclick=lvHide;
+$("#live").addEventListener("click",e=>{if(e.target.id==="live")lvHide()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")lvHide()});
+</script></body></html>
