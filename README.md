@@ -23,8 +23,11 @@ No account, no cloud, no pairing: the scale broadcasts every measurement, and Sc
   falls in its healthy range (WHO for BMI, Janssen 2004 for skeletal muscle, Xiaomi's tables for
   the rest).
 - **Several people.** Each weigh-in goes to the person whose last weight is closest.
-- **Trends.** 7-reading averages, weekly rate of change, a goal weight with projected date, and
-  daily calorie needs from an activity level (FAO/WHO/UNU 2004).
+- **Trends.** 7-reading averages, this week's average next to last week's, weekly rate of change,
+  a goal weight with projected date, and daily calorie needs from an activity level (FAO/WHO/UNU
+  2004).
+- **Weekly pattern.** How far each day of the week usually sits above or below your trend, so a
+  heavier Monday reads as your usual rhythm rather than a setback.
 - **Waist tracking** (typed in about once a month): waist-to-height and waist-to-hip ratios,
   relative fat mass and US Navy body fat.
 - **Notes.** Tag a weigh-in ("after food", "with clothes"…) or leave it out of trends.
