@@ -5,7 +5,7 @@
 #   ./app/build.sh --no-install  only build app/build/Scale Log.app (used by the Homebrew formula)
 #   ARCHS=arm64 ./app/build.sh   build for one architecture only
 set -euo pipefail
-VERSION=1.0.2
+VERSION=1.1.0
 ARCHS=(${=ARCHS:-arm64 x86_64})
 cd "$(dirname "$0")"
 APP="build/Scale Log.app"
