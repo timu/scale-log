@@ -21,6 +21,12 @@ h1{font-size:28px;letter-spacing:-.5px;margin:0 0 4px}
 .seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--wash)}
 .seg button{font:inherit;font-size:13px;border:0;background:none;color:var(--text-secondary);padding:6px 14px;cursor:pointer;border-radius:999px;transition:background .2s,color .2s}
 .seg button:hover{color:var(--text-primary)}
+.pick{position:relative;display:inline-flex}
+.pick select{font:inherit;font-size:13px;font-weight:600;color:var(--text-primary);background:var(--wash);border:0;border-radius:999px;
+ padding:9px 34px 9px 16px;cursor:pointer;-webkit-appearance:none;appearance:none}
+.pick::after{content:"";position:absolute;right:15px;top:50%;width:6px;height:6px;margin-top:-5px;border:solid var(--text-secondary);
+ border-width:0 1.6px 1.6px 0;transform:rotate(45deg);pointer-events:none}
+.pick select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .seg button[aria-pressed=true]{color:var(--text-primary);font-weight:600;background:var(--seg-on);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
 .tile,.card{background:var(--surface-1);border:1px solid var(--border);border-radius:18px;padding:16px 18px;box-shadow:var(--shadow)}
@@ -86,6 +92,15 @@ h1{font-size:28px;letter-spacing:-.5px;margin:0 0 4px}
 .csum b{display:block;font-size:22px;font-weight:700;letter-spacing:-.4px;color:var(--c,var(--text-primary));font-variant-numeric:tabular-nums}
 .csum b small{font-size:13px;font-weight:500;color:var(--text-secondary);letter-spacing:0}
 .card .note{font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:12px 0 4px;text-align:center;font-variant-numeric:tabular-nums}
+.week .v{font-size:12px;font-weight:600;white-space:nowrap}
+.week .bar{position:relative;height:96px;margin:4px 0}
+.week .bar::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--axis)}
+.week .bar i{position:absolute;left:20%;right:20%;background:var(--c);border-radius:4px}
+.week .few{opacity:.45}
+.week .d{font-size:12px;color:var(--text-primary)}
+.week .c{font-size:11px;color:var(--text-secondary)}
+.wsum{font-size:13px;line-height:1.45;margin:10px 0 0}
 .legend{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin:0 0 4px;flex-wrap:wrap}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 svg{display:block;width:100%;height:auto;overflow:visible}
@@ -210,7 +225,7 @@ body.pdf th,body.pdf td{padding:5px 4px}
  Everything except weight, impedance, bone mass, protein, body age, visceral fat and body score is calculated with published formulas, listed at the bottom; those five are Xiaomi’s own estimates, as in Zepp.</span> <span data-t>Updated</span> <span id="built">__BUILT__</span>.</div>
 <div class="filters">
  <div class="seg" id="people" role="group" aria-label="Person"></div>
- <div class="seg" id="range" role="group" aria-label="Time range"></div>
+ <label class="pick" id="range"><select aria-label="Time range"></select></label>
  <div class="seg" id="when" role="group" aria-label="Time of day"></div>
  <div class="seg" id="lang" role="group" aria-label="Language" style="margin-left:auto"></div>
  <button class="btn" id="export" data-t>Export PDF</button>
@@ -219,6 +234,7 @@ body.pdf th,body.pdf td{padding:5px 4px}
 <div class="card" id="trend"></div>
 <div class="card" id="compare"></div>
 <div id="charts"></div>
+<div class="card" id="week"></div>
 <div class="card" id="waist"></div>
 <div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in or leave it out of trends.</div>
  <table><thead><tr><th data-t>Date</th><th class="n" data-t>Weight kg</th><th class="n" data-t>BMI</th>
@@ -375,7 +391,9 @@ function fatClass(fmi,male){const c=FMI_CUTS[male?"m":"f"];
  if(fmi<c[0])return FMI_NAMES[0];if(fmi<c[1])return FMI_NAMES[1];if(fmi<c[2])return FMI_NAMES[2];
  for(let i=3;i<7;i++)if(fmi<=c[i])return FMI_NAMES[i];return FMI_NAMES[7]}
 DATA.forEach(derive);
-const RANGES=[["3M",91],["6M",182],["1Y",365],["All",null]];
+const RANGES=[["1W",7,"Week","past week"],["1M",30,"Month","past month"],["3M",91,"3 months","past 3 months"],
+ ["6M",182,"6 months","past 6 months"],["1Y",365,"Year","past year"],["All",null,"All time","all time"]];   // code, days, menu label, phrase
+const rangeOf=()=>RANGES.find(x=>x[0]===range)||RANGES[4], rangePhrase=()=>Tr(rangeOf()[3]);
 const MSTYLE={weight:["var(--blue)","weight",0],fat_pct:["var(--amber)","fat",-1],smm_kg:["var(--green)","muscle",1],
  visceral_fat:["var(--orange)","visceral",-1],body_score:["var(--violet)","heart",1],tbw_pct:["var(--cyan)","water",1]};   // colour, icon, which way is better
 const METRICS=[["weight","Weight","kg",1,"Every weigh-in, with or without socks."],
@@ -384,7 +402,7 @@ const METRICS=[["weight","Weight","kg",1,"Every weigh-in, with or without socks.
  ["visceral_fat","Visceral fat","level",0,"Fat around the organs in the belly, as a level from 1 to 50 (Zepp Life's formula, from weight, height, age and sex). Under 10 is normal, 10–14 high, 15 or more very high."],
  ["body_score","Body score","points",0,"Mi Fit's overall score out of 100: points are taken off for each measure outside its healthy range. Only weigh-ins from this app, so it starts with your next ones."],
  ["tbw_pct","Body water","%",1,"Share of your weight that is water, from impedance, height and weight (Sun 2003). It drops after exercise or a sauna and rises after drinking."]];
-let person=PEOPLE[0]||null, range="1Y", when="any", editing=null;
+let person=PEOPLE[0]||null, range="1W", when="any", editing=null;
 const WHEN=[["any","Any time"],["morning","Mornings"]];
 const $=s=>document.querySelector(s), el=(t,a={},...c)=>{const e=document.createElementNS(
  ["svg","line","circle","path","text","rect","g","defs","linearGradient","stop"].includes(t)?"http://www.w3.org/2000/svg":"http://www.w3.org/1999/xhtml",t);
@@ -412,8 +430,8 @@ function setNote(d,n){const k=keyOf(d);const empty=!n.exclude&&!(n.tags||[]).len
 function seg(id,items,cur,set){const s=$(id);s.replaceChildren();for(const [v,label] of items){
  const b=el("button",{"aria-pressed":v===cur});b.textContent=label;b.onclick=()=>{set(v);render()};s.append(b)}}
 
-function rows(){let all=DATA.filter(d=>d.p===person);if(when==="morning")all=all.filter(d=>hourOf(T(d.t))<12);
- const r=RANGES.find(x=>x[0]===range)[1];
+function rows(min=0){let all=DATA.filter(d=>d.p===person);if(when==="morning")all=all.filter(d=>hourOf(T(d.t))<12);
+ const r=rangeOf()[1]&&Math.max(rangeOf()[1],min);   // min: at least this many days, whatever the range
  if(!r||!all.length)return all;const end=T(all[all.length-1].t);return all.filter(d=>T(d.t)>=end-r*DAY)}
 
 function delta(rs,key){// change of the 7-reading average across the range
@@ -435,6 +453,7 @@ const ICONS={
  target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
  layers:'<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5"/>',
  heart:'<path d="M12 19.5s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.4-7.5 10-7.5 10z"/>',
+ calendar:'<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
  list:'<path d="M9 6.5h10M9 12h10M9 17.5h10"/><circle cx="5" cy="6.5" r=".8"/><circle cx="5" cy="12" r=".8"/><circle cx="5" cy="17.5" r=".8"/>'};
 function icon(name,c,cls="ico"){const s=el("span",{class:cls});s.style.setProperty("--c",c);
  const v=el("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});v.innerHTML=ICONS[name]||"";s.append(v);return s}
@@ -501,7 +520,7 @@ function tiles(rs){const box=$("#tiles");box.replaceChildren();if(!rs.length)ret
  const last=rs[rs.length-1],p=profOf(person);
  const lz=[...rs].reverse().find(d=>d.smm_kg!=null),zw=lz&&lz!==last?fmtD(T(lz.t)):"";
  const ls=[...rs].reverse().find(d=>d.body_score!=null);
- const rl=range==="All"?Tr("all time"):Tr(range);
+ const rl=rangePhrase();
  // hero
  const hero=el("div",{class:"card hero"+(ls?"":" noscore")});
  if(ls){const c=scoreColor(ls.body_score);hero.style.setProperty("--hc",c);const col=el("div");col.append(scoreRing(ls.body_score,c));
@@ -689,7 +708,7 @@ function chart(rs,[key,title,unit,dec,explain]){
    if(u){const x=el("small");x.textContent=" "+u;b.append(x)}if(c)b.style.setProperty("--c",c);d.append(b,document.createTextNode(k));sm.append(d)};
   fig(Tr("Latest")+" · "+fmtD(lp.x),lp.y.toFixed(key==="weight"?2:dec),Tr(unit),mc);
   if(dl!=null){const r=+dl.toFixed(dec),g=key==="weight"?(goal?Math.sign(goal-lp.y):0):better;
-   fig(Tr("Change, {r}",{r:range==="All"?Tr("all time"):Tr("last {r}",{r:Tr(range)})}),(r>0?"▲ +":r<0?"▼ −":"± ")+Math.abs(r).toFixed(dec),Tr(unit),
+   fig(Tr("Change, {r}",{r:rangePhrase()}),(r>0?"▲ +":r<0?"▼ −":"± ")+Math.abs(r).toFixed(dec),Tr(unit),
     r===0||!g?"var(--text-primary)":Math.sign(r)===g?"var(--green)":"var(--red)")}
   card.append(sm)}
  if(pts.some(p=>p.ex)){const s=el("span");const v=el("svg",{width:12,height:12,viewBox:"0 0 12 12"});v.style.width="12px";
@@ -797,6 +816,14 @@ function trend(){
  const g=el("div",{class:"mini"});box.append(g);
  const lastAll=every[every.length-1],ago=Math.floor((Date.now()-T(lastAll.t))/DAY);
  g.append(mini(Tr("Last weigh-in"),ago<1?Tr("today"):ago===1?Tr("yesterday"):Tr("{n} days ago",{n:ago}),"",fmtDT(T(lastAll.t))));
+ const wk=e=>{const by=new Map();for(const d of use){const t=T(d.t);if(t>e-7*DAY&&t<=e){const k=dayOf(t);by.set(k,[...(by.get(k)||[]),d.weight])}}
+  const v=[...by.values()].map(x=>x.reduce((s,y)=>s+y)/x.length);return v.length?{avg:v.reduce((s,y)=>s+y)/v.length,n:v.length,e}:null};   // one value per day, then their mean
+ const today=Date.now(),tw=wk(today),older=use.filter(d=>T(d.t)<=today-7*DAY);
+ let lw=wk(today-7*DAY);if(!lw&&older.length)lw=wk(T(older[older.length-1].t));   // no weigh-ins the week before: the latest week that has some
+ g.append(mini(Tr("Average, last 7 days"),tw?tw.avg.toFixed(1):"–",tw?"kg":"",
+  !tw?Tr("No weigh-ins in the last 7 days"):!lw?Tr("Days weighed: {n}. Nothing earlier to compare with.",{n:tw.n}):
+  lw.e===today-7*DAY?Tr("{c} kg vs the 7 days before ({p} kg). Days weighed: {n} vs {m}.",{c:signed(tw.avg-lw.avg,1),p:lw.avg.toFixed(1),n:tw.n,m:lw.n}):
+  Tr("{c} kg vs the 7 days up to {d} ({p} kg), the latest with weigh-ins. Days weighed: {n} vs {m}.",{c:signed(tw.avg-lw.avg,1),d:fmtD(lw.e),p:lw.avg.toFixed(1),n:tw.n,m:lw.n})));
  g.append(mini(Tr("Rate, last 4 weeks"),rate==null?"–":signed(rate,2),rate==null?"":Tr("kg/week"),
   rate==null?Tr("Needs 4 weigh-ins spread over at least 10 days"):Tr("{n} weigh-ins, {a} to {b}",{n:win.length,a:fmtD(T(win[0].t)),b:fmtD(end)})));
  const goal=p.goal_weight;let gtxt=Tr("Set one below to see when you'd reach it");
@@ -826,6 +853,39 @@ function trend(){
  ri.value=SETTINGS.remind_days??3;const ru=el("span");ru.textContent=Tr("days without a weigh-in (everyone; 0 = off)");
  ri.onchange=()=>{const v=Math.max(0,Math.min(30,parseInt(ri.value)||0));SETTINGS.remind_days=v;ri.value=v;save({action:"setSettings",remind_days:v})};
  rl.append(ri,ru);c.append(al,gl,rl)}
+
+// ---- weekly pattern: each day's weight against the four weeks around it, averaged per weekday ----
+const WDI={Mon:0,Tue:1,Wed:2,Thu:3,Fri:4,Sat:5,Sun:6}, WDF=new Intl.DateTimeFormat("en-US",{weekday:"short",timeZone:TZ});
+const wdName=(i,style)=>new Intl.DateTimeFormat(loc(),{weekday:style,timeZone:"UTC"}).format(Date.UTC(2024,0,1+i));   // 1 Jan 2024 was a Monday
+function weekly(){
+ const box=$("#week");box.replaceChildren();
+ const h=el("h2");h.append(icon("calendar","var(--blue)","ico cicon"),document.createTextNode(Tr("Weekly pattern")));box.append(h);
+ const n=el("div",{class:"note"});n.textContent=Tr("How far each weekday usually sits above or below your trend. Each day's weight is compared with your average over the two weeks before and after it, so a steady loss or gain doesn't tilt the result. Uses the selected range (at least the past 3 months), without readings you left out; the small number is how many days each bar is based on.");box.append(n);
+ const by=new Map();for(const d of rows(91)){if(d.weight==null||excluded(d))continue;const ms=T(d.t),k=dayOf(ms);   // one value per day
+  if(!by.has(k))by.set(k,{ms,wd:WDI[WDF.format(ms)],ws:[]});by.get(k).ws.push(d.weight)}
+ const ds=[...by.values()].map(x=>({ms:x.ms,wd:x.wd,w:x.ws.reduce((a,b)=>a+b)/x.ws.length}));
+ const sum=Array(7).fill(0),cnt=Array(7).fill(0);
+ for(const d of ds){const near=ds.filter(o=>o!==d&&Math.abs(o.ms-d.ms)<=14.5*DAY);
+  if(new Set(near.map(o=>o.wd).filter(w=>w!==d.wd)).size<2)continue;   // the trend needs other days of the week around it
+  sum[d.wd]+=d.w-near.reduce((s,o)=>s+o.w,0)/near.length;cnt[d.wd]++}
+ const avg=sum.map((s,i)=>cnt[i]?s/cnt[i]:null),ok=avg.map((v,i)=>v!=null&&cnt[i]>=3);   // fewer days: shown faded, left out of the scale and the summary
+ if(ok.filter(Boolean).length<3){const e=el("div",{class:"empty"});
+  e.textContent=Tr("Needs a few weeks of weigh-ins on at least 3 different days of the week.");box.append(e);return}
+ const top=Math.max(.5,...avg.map((v,i)=>ok[i]?Math.abs(v):0)),g=el("div",{class:"week"});
+ for(let i=0;i<7;i++){const v=avg[i],c=el("div",{title:Tr("{d}: {v} kg against your trend, from {n} days",{d:wdName(i,"long"),v:v==null?"–":signed(v,2),n:cnt[i]})});
+  if(!ok[i])c.classList.add("few");
+  const vl=el("div",{class:"v"});vl.textContent=v==null?"–":signed(v,1);
+  const bar=el("div",{class:"bar"});if(v!=null&&Math.abs(v)>=.005){const b=el("i"),pc=Math.min(50,Math.abs(v)/top*50);
+   b.style.cssText=`--c:${v>0?"var(--orange)":"var(--teal)"};${v>0?"bottom":"top"}:50%;height:max(2px,${pc.toFixed(1)}%)`;bar.append(b)}
+  const dl=el("div",{class:"d"});dl.textContent=wdName(i,"short");const cl=el("div",{class:"c"});cl.textContent=cnt[i];
+  c.append(vl,bar,dl,cl);g.append(c)}
+ box.append(g);
+ const idx=[0,1,2,3,4,5,6].filter(i=>ok[i]),hi=idx.reduce((a,b)=>avg[b]>avg[a]?b:a),lo=idx.reduce((a,b)=>avg[b]<avg[a]?b:a);
+ const s=el("div",{class:"wsum"});
+ s.textContent=avg[hi]-avg[lo]<.2?Tr("No clear weekly pattern: your days of the week differ by less than 0.2 kg."):
+  Tr("Heaviest on {hi} ({hv} kg), lightest on {lo} ({lv} kg).",{hi:wdName(hi,"long"),hv:signed(avg[hi],1),lo:wdName(lo,"long"),lv:signed(avg[lo],1)})+
+  (avg[hi]>=.15?" "+Tr("So a {hi} reading about {k} kg above your trend is your usual rhythm, not a setback.",{hi:wdName(hi,"long"),k:avg[hi].toFixed(1)}):"");
+ box.append(s)}
 
 // ---- waist and shape (typed in by hand) ----
 function shape(m,p){const h=p.height,o={whtr:m.waist/h,rfm:(p.male?64:76)-20*h/m.waist};
@@ -889,15 +949,16 @@ function waist(){
   t.append(tb);box.append(t)}}
 
 function render(){seg("#people",PEOPLE.map(p=>[p,p==="me"?Tr("Me"):p]),person,v=>{person=v;CMP.a=CMP.b=null;CMP.next="a"});
- seg("#range",RANGES.map(r=>[r[0],Tr(r[0])]),range,v=>range=v);
+ const rsel=$("#range select");rsel.replaceChildren(...RANGES.map(([v,,l])=>{const o=el("option",{value:v});o.textContent=Tr(l);o.selected=v===range;return o}));
+ rsel.onchange=()=>{range=rsel.value;render()};
  seg("#when",WHEN.map(([v,l])=>[v,Tr(l)]),when,v=>when=v);
  $("#lang").style.display=Object.keys(TRANSLATIONS).length?"":"none";
  seg("#lang",[["en","English"],...Object.entries(TRANSLATIONS).map(([k,v])=>[k,v._name||k])],LANG,v=>{LANG=v;try{localStorage.setItem("lang",v)}catch(e){}
   if(BRIDGE)BRIDGE.postMessage({action:"setSettings",lang:v});applyStatic()});
  const rs=rows();tiles(rs);trend();if(!PDF)compare();
- if(PDF)$("#pdfhead").textContent=(person==="me"?Tr("Me"):person)+" · "+(range==="All"?Tr("all time"):Tr("last {r}",{r:Tr(range)}))+
+ if(PDF)$("#pdfhead").textContent=(person==="me"?Tr("Me"):person)+" · "+rangePhrase()+
   (when==="morning"?Tr(", mornings only"):"")+" · "+Tr("exported {d}",{d:fmtDT(Date.now())});const c=$("#charts");c.replaceChildren(bodyChart(rs),...METRICS.map(m=>chart(rs,m)));
- waist();table(rs);peopleCard();document.querySelector(".viz-root").classList.toggle("no-people",!PROFILES.length)}
+ weekly();waist();table(rs);peopleCard();document.querySelector(".viz-root").classList.toggle("no-people",!PROFILES.length)}
 
 // ---- people: profiles the formulas need, and the weight used to tell people apart ----
 let editingPerson=null;
