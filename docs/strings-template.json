@@ -36,6 +36,7 @@
   "Change, A → B": "Change, A → B",
   "Check the hip and neck numbers": "Check the hip and neck numbers",
   "Choose any two, or click a dot on a chart or a row in the table: clicks fill A, then B, in turn.": "Choose any two, or click a dot on a chart or a row in the table: clicks fill A, then B, in turn.",
+  "Choose any two, or tap a row in the table: taps fill A, then B, in turn.": "Choose any two, or tap a row in the table: taps fill A, then B, in turn.",
   "Choose the folder that contains a BODY folder with a .csv file.": "Choose the folder that contains a BODY folder with a .csv file.",
   "Choose the unzipped Zepp export folder (the one that contains a BODY folder).": "Choose the unzipped Zepp export folder (the one that contains a BODY folder).",
   "Clear": "Clear",
@@ -369,6 +370,9 @@
   "past 3 months": "past 3 months",
   "past 6 months": "past 6 months",
   "past year": "past year",
-  "How far each weekday usually sits above or below your trend. Each day's weight is compared with your average over the two weeks before and after it, so a steady loss or gain doesn't tilt the result. Uses the selected range (at least the past 3 months), without readings you left out; the small number is how many days each bar is based on.": "How far each weekday usually sits above or below your trend. Each day's weight is compared with your average over the two weeks before and after it, so a steady loss or gain doesn't tilt the result. Uses the selected range (at least the past 3 months), without readings you left out; the small number is how many days each bar is based on."
+  "How far each weekday usually sits above or below your trend. Each day's weight is compared with your average over the two weeks before and after it, so a steady loss or gain doesn't tilt the result. Uses the selected range (at least the past 3 months), without readings you left out; the small number is how many days each bar is based on.": "How far each weekday usually sits above or below your trend. Each day's weight is compared with your average over the two weeks before and after it, so a steady loss or gain doesn't tilt the result. Uses the selected range (at least the past 3 months), without readings you left out; the small number is how many days each bar is based on.",
+  "Only what changed": "Only what changed",
+  "{n} unchanged measures hidden": "{n} unchanged measures hidden",
+  "Every measure is the same in A and B": "Every measure is the same in A and B"
  }
 }
