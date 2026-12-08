@@ -147,7 +147,7 @@ body.pdf th,body.pdf td{padding:5px 4px}
 <h1 data-t>Body composition</h1>
 <div class="pdfhead" id="pdfhead"></div>
 <div class="sub"><span data-t="sub">Each dot is one weigh-in. The line is the average of the last 7, which smooths out normal day-to-day ups and downs.
- Everything except weight and impedance is calculated with published formulas, listed at the bottom.</span> <span data-t>Updated</span> <span id="built">__BUILT__</span>.</div>
+ Everything except weight, impedance, bone mass, protein, body age, visceral fat and body score is calculated with published formulas, listed at the bottom; those five are Xiaomi’s own estimates, as in Zepp.</span> <span data-t>Updated</span> <span id="built">__BUILT__</span>.</div>
 <div class="filters">
  <div class="seg" id="people" role="group" aria-label="Person"></div>
  <div class="seg" id="range" role="group" aria-label="Time range"></div>
@@ -161,8 +161,8 @@ body.pdf th,body.pdf td{padding:5px 4px}
 <div id="charts"></div>
 <div class="card" id="waist"></div>
 <div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in or leave it out of trends.</div>
- <table><thead><tr><th data-t>Date</th><th data-t>Source</th><th class="n" data-t>Weight kg</th><th class="n" data-t>BMI</th>
- <th class="n" data-t>Body fat %</th><th class="n" data-t>Impedance Ω</th><th data-t>Note</th></tr></thead><tbody id="tbody"></tbody></table></div>
+ <table><thead><tr><th data-t>Date</th><th class="n" data-t>Weight kg</th><th class="n" data-t>BMI</th>
+ <th class="n" data-t>Body fat %</th><th data-t>Note</th></tr></thead><tbody id="tbody"></tbody></table></div>
 <div class="card" id="people-card"></div>
 <div class="card"><h2 data-t>How these are calculated</h2>
  <table><tbody>
@@ -181,6 +181,13 @@ body.pdf th,body.pdf td{padding:5px 4px}
  <tr><td data-t>Waist-to-hip ratio</td><td data-t="calc.11">Waist ÷ hip. 0.90 or more (men) or 0.85 or more (women) is substantially increased risk (WHO expert consultation, 2008).</td></tr>
  <tr><td data-t>Relative fat mass</td><td data-t="calc.12">Body fat % from height and waist: 64 − 20 × height ÷ waist for men, 76 − 20 × height ÷ waist for women (Woolcott &amp; Bergman, <i>Sci Rep</i> 2018). Unlike CUN-BAE it responds to your waist, not your weight.</td></tr>
  <tr><td data-t>US Navy body fat</td><td data-t="calc.13">Body fat % from waist, neck (and hip for women) and height (Hodgdon &amp; Beckett, Naval Health Research Center, 1984).</td></tr>
+ <tr><td data-t>Skeletal muscle</td><td data-t="calc.15">0.401 × height² ÷ impedance + 3.825 (men) − 0.071 × age + 5.102 (Janssen et al., <i>J Appl Physiol</i> 2000), validated against MRI. It was built with hand-to-foot impedance and this scale measures foot to foot, so the level is approximate; the trend is more useful.</td></tr>
+ <tr><td data-t>Body water</td><td data-t="calc.16">Total body water from height² ÷ impedance and weight (Sun et al., <i>Am J Clin Nutr</i> 2003, NHANES III), as a share of weight. Same hand-to-foot caveat as skeletal muscle.</td></tr>
+ <tr><td data-t>Healthy weight</td><td data-t="calc.17">The weights that give a BMI of 18.5–24.9 at your height (World Health Organization).</td></tr>
+ <tr><td data-t>Bone mass, protein, body age</td><td data-t="calc.18">Xiaomi’s own formulas, the ones Zepp uses, as reverse-engineered by the openScale project. Xiaomi hasn’t published them or how they were checked, so treat them as rough. Protein is Xiaomi’s muscle share of your weight minus its water %.</td></tr>
+ <tr><td data-t>Visceral fat</td><td data-t="calc.20">Zepp Life’s formula from weight, height, age and sex, as found by the openScale project (it uses no impedance). Rounded down, it reproduces every visceral fat value in Zepp exports. Levels: under 10 normal, 10–14 high, 15 or more very high.</td></tr>
+ <tr><td data-t>Body score</td><td data-t="calc.21">Mi Fit’s score, reverse-engineered by the xiaomi_mi_scale project: 100 minus points for BMI, body fat, muscle, water, visceral fat, bone mass, basal metabolism and protein outside Xiaomi’s healthy ranges, using Xiaomi’s own estimates of each. Two slips in that port, which kept some body-fat penalties from ever applying, are fixed. Zepp’s current score is gentler and unpublished, so this one doesn’t match it and is only worked out for weigh-ins from this app. The tile shows what took the most points off.</td></tr>
+ <tr><td data-t>Zepp history</td><td data-t="calc.19">Zepp exports don’t include impedance, so for those weigh-ins it is worked back from Zepp’s body fat % (Xiaomi’s formula, reversed). Results outside 300–900 Ω are left out.</td></tr>
  <tr><td data-t>Times</td><td data-t="calc.14">Shown in the <b id="tzname"></b> time zone. “Mornings” means weigh-ins before noon.</td></tr>
  </tbody></table></div>
 <div class="toast" id="toast" role="status"></div>
@@ -227,7 +234,9 @@ const typeText=d=>Tr(d.fatClass)+" · "+Tr(d.leanLow?"low lean mass":"adequate l
 // ---- standard formulas: everything shown is derived here from weight + profile ----
 function derive(d){
  const p=PROFILES.find(x=>x.name===d.p);
+ const zeppFat=d.s!=="logger"?d.fat_pct:null;
  for(const k of ["fat_pct","muscle_kg","water_pct","bone_kg","bmr_kcal","visceral"])delete d[k]; // drop Zepp/Xiaomi values
+ if(!d.impedance)d.impedance=null;
  if(!p||d.weight==null)return d;
  const [by,bm]=p.birth.split("-").map(Number), t=new Date(d.t+"Z");
  const age=t.getUTCFullYear()-by+(t.getUTCMonth()+1-bm)/12, h=p.height, w=d.weight, s=p.male?0:1;
@@ -240,8 +249,63 @@ function derive(d){
  const h2=(h/100)**2;d.fmi=d.fat_kg/h2;d.ffmi=d.ffm_kg/h2;
  d.fatClass=fatClass(d.fmi,p.male);d.leanLow=d.ffmi<(p.male?17:15);
  d.type=d.fatClass+" · "+(d.leanLow?"low":"adequate")+" lean mass";
- if(!d.impedance)d.impedance=null;
+ d.visceral_fat=visceralFat(h,w,Math.floor(age),p.male);
+ // Zepp exports have no impedance: recover it from Zepp's body fat % by reversing Xiaomi's formula,
+ // and drop the few implausible results (Zepp's clamped or glitched readings)
+ const zr=zeppFat?xiaomiImpedance(h,w,age,p.male,zeppFat):null;
+ const z=d.impedance??(zr>=300&&zr<=900?zr:null);
+ if(z>0){const hr=h*h/z;   // height² ÷ impedance, cm²/Ω
+  d.smm_kg=0.401*hr+(p.male?3.825:0)-0.071*age+5.102;                        // skeletal muscle, Janssen et al. 2000
+  d.tbw_pct=(p.male?1.203+0.449*hr+0.176*w:3.747+0.450*hr+0.113*w)/w*100;   // total body water, Sun et al. 2003 (1 L ≈ 1 kg)
+  Object.assign(d,xiaomi(h,w,age,p.male,z));
+  if(d.s==="logger"&&d.impedance){const a=Math.floor(age),x=d.x;   // body score: new weigh-ins only (doesn't match Zepp's)
+   const bmr=p.male?877.8+w*14.916-h*0.726-a*8.976:864.6+w*10.2036-h*0.39336-a*6.204;   // Xiaomi's BMR
+   Object.assign(d,bodyScore(p.male,a,h,w,bmi,x.fat,x.muscle,x.water,d.visceral_fat,d.bone_kg,bmr,d.protein_pct))}
+  delete d.x}
  return d}
+// Xiaomi's own formulas, as used by Zepp (reverse-engineered by openScale, MiScaleLib). Unpublished; they
+// reproduce the bone, muscle and water values in Zepp exports. Age is whole years.
+function xiaomiCoeff(h,w,male){if(male)return w<61?0.98:1;if(w>60)return h>160?0.96*1.03:0.96;if(w<50)return h>160?1.02*1.03:1.02;return 1}
+const xiaomiLbm=(h,w,a,z)=>h*9.058/100*h/100+w*0.32+12.226-z*0.0068-a*0.0542;
+const xiaomiSub=(a,male)=>male?0.8:a<=49?9.25:7.25;
+function xiaomiImpedance(h,w,age,male,fat){const a=Math.floor(age);
+ const lbm=(1-fat/100)*w/xiaomiCoeff(h,w,male)+xiaomiSub(a,male);return (xiaomiLbm(h,w,a,0)-lbm)/0.0068}
+// Visceral fat rating, Zepp Life's formula (openScale BodyMiScaleLib). Rounded down, it reproduces every
+// value in Zepp exports, so it is shown for all weigh-ins. Needs no impedance.
+function visceralFat(h,w,a,male){const v=male?(h<w*1.6+63?a*0.15+(w*305/(h*0.0826*h-h*0.4+48)-2.9):a*0.15+(w*(h*-0.0015+0.765)-h*0.143)-5)
+ :(w<=h*0.5-13?a*0.07+(w*(h*-0.0024+0.691)-h*0.027)-10.5:a*0.07+(w*500/(h*1.45+h*0.1158*h-120)-6));
+ return Math.floor(Math.min(50,Math.max(1,v)))}
+function xiaomi(h,w,age,male,z){const a=Math.floor(age),lbm=xiaomiLbm(h,w,a,z),cl=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+ const fat=cl((1-(lbm-xiaomiSub(a,male))*xiaomiCoeff(h,w,male)/w)*100,5,75);
+ let bone=-((male?0.18016894:0.245691014)-lbm*0.05158);bone=cl(bone+(bone>2.2?0.1:-0.1),0.5,8);
+ let water=(100-fat)*0.7;water*=water<=50?1.02:0.98;
+ const age2=male?-0.7471*h+0.9161*w+0.4184*a+0.0517*z+54.2267:-1.1165*h+1.5784*w+0.4615*a+0.0415*z+83.2548;
+ return {bone_kg:bone,protein_pct:cl((w-fat/100*w-bone)/w*100-water,5,32),body_age:cl(age2,15,80),
+  x:{fat,water,muscle:w-fat/100*w-bone}}}
+// Body score: Mi Fit's 100-point score as reverse-engineered by the xiaomi_mi_scale project (body_score.py,
+// body_scales.py), with Xiaomi's own fat, muscle, water and BMR as inputs. Two slips in that port are fixed:
+// its "high part of normal" and "very low" body-fat penalties could never apply. Zepp's current score
+// differs (gentler), so this one is only for weigh-ins logged by this app.
+function bodyScore(male,a,h,w,bmi,fat,muscle,water,vf,bone,bmr,protein){
+ const m=(d,lo,hi,big,small)=>Math.max(0,(d-hi)/(lo-hi)*(big-small));   // grows from 0 at hi to big−small at lo
+ const fs=a<12?(male?[7,16,25,30]:[12,21,30,34]):a<14?(male?[7,16,25,30]:[15,24,33,37]):a<16?(male?[7,16,25,30]:[18,27,36,40])
+  :a<18?(male?[7,16,25,30]:[20,28,37,41]):a<40?(male?[11,17,22,27]:[21,28,35,40]):a<60?(male?[12,18,23,28]:[22,29,36,41]):(male?[14,20,25,30]:[23,30,37,42]);
+ let b=0;if(h>=90){
+  if(fat<fs[2]&&(a>=18?bmi>=18.5:bmi>=14))b=0;else if(bmi<=14)b=30;else if(bmi<15)b=m(bmi,14,15,30,15)+15;
+  else if(bmi<18.5&&a>=18)b=m(bmi,15,18.5,15,5)+5;else b=bmi>=32?10:bmi>28?5:0}
+ const best=fs[2]-(male?3:2);
+ const f=fat>=fs[0]&&fat<best?0:fat>=fs[3]?20:fat>fs[2]?m(fat,fs[3],fs[2],20,10)+10:fat>=best?(fat-best)/(fs[2]-best)*6+3:(fs[0]-fat)/(fs[0]-1)*7+3;
+ const ms=male?(h>=170?49.4:h>=160?44:38.5):(h>=160?36.5:h>=150?32.9:29.1);
+ const mu=muscle>=ms?0:muscle<ms-5?10:m(muscle,ms-5,ms,10,5)+5;
+ const ws=male?55:45, wa=water>=ws?0:water<=ws-5?10:m(water,ws-5,ws,10,5)+5;
+ const v=vf<10?0:vf>=15?15:m(vf,15,10,15,10)+10;
+ const bs=male?(w>=75?2:w>=60?1.9:1.6):(w>=60?1.8:w>=45?1.5:1.3);
+ const bo=bone>=bs?0:bone<=bs-0.3?10:m(bone,bs-0.3,bs,10,5)+5;
+ const bn=w*(male?(a<30?21.6:a<50?20.07:19.35):(a<30?21.24:a<50?19.53:18.63));
+ const bm=bmr>=bn?0:bmr<=bn-300?6:m(bmr,bn-300,bn,6,3)+5;
+ const pr=protein>17?0:protein<10?10:protein<=16?m(protein,10,16,10,5)+5:m(protein,16,17,5,3)+3;
+ const parts=[["BMI",b],["body fat",f],["muscle",mu],["water",wa],["visceral fat",v],["bone mass",bo],["basal metabolism",bm],["protein",pr]];
+ return {body_score:Math.max(0,100-parts.reduce((s,x)=>s+x[1],0)),score_parts:parts}}
 // Fat mass index classes: Kelly, Wilson & Heymsfield, PLoS ONE 2009, Table 4 (NHANES DXA)
 const FMI_CUTS={m:[2,2.3,3,6,9,12,15],f:[3.5,4,5,9,13,17,21]};
 const FMI_NAMES=["Severe fat deficit","Moderate fat deficit","Mild fat deficit","Normal fat","Excess fat","Obese class I","Obese class II","Obese class III"];
@@ -252,7 +316,10 @@ DATA.forEach(derive);
 const RANGES=[["3M",91],["6M",182],["1Y",365],["All",null]];
 const METRICS=[["weight","Weight","kg",1,"Every weigh-in, with or without socks."],
  ["fat_pct","Body fat","%",1,"Estimated from BMI, age and sex (CUN-BAE). It follows your weight, so it can't show fat turning into muscle."],
- ["impedance","Impedance","Ω",0,"Measured through bare feet. Fat conducts poorly, so it tends to rise with more fat and fall with more muscle or water. How hydrated you are also moves it. Only readings logged by this app."]];
+ ["smm_kg","Skeletal muscle","kg",1,"From impedance, height, age and sex (Janssen 2000), so unlike body fat it can show muscle gained or lost. Hydration moves it too: follow the trend, not single readings."],
+ ["visceral_fat","Visceral fat","level",0,"Fat around the organs in the belly, as a level from 1 to 50 (Zepp Life's formula, from weight, height, age and sex). Under 10 is normal, 10–14 high, 15 or more very high."],
+ ["body_score","Body score","points",0,"Mi Fit's overall score out of 100: points are taken off for each measure outside its healthy range. Only weigh-ins from this app, so it starts with your next ones."],
+ ["tbw_pct","Body water","%",1,"Share of your weight that is water, from impedance, height and weight (Sun 2003). It drops after exercise or a sauna and rises after drinking."]];
 let person=PEOPLE[0]||null, range="1Y", when="any", editing=null;
 const WHEN=[["any","Any time"],["morning","Mornings"]];
 const $=s=>document.querySelector(s), el=(t,a={},...c)=>{const e=document.createElementNS(
@@ -305,6 +372,22 @@ function tiles(rs){const box=$("#tiles");box.replaceChildren();if(!rs.length)ret
   tile(Tr("Body fat"),last.fat_pct.toFixed(1),"%",last.fat_kg.toFixed(1)+" kg"+(df==null?"":" · "+Tr("{d} pts, {r}",{d:sign(df),r:rl}))),
   tile(Tr("Fat-free mass"),last.ffm_kg.toFixed(1),"kg",Tr("muscle, bone, organs, water")),
   tile(Tr("Basal metabolism"),Math.round(last.bmr),"kcal",Tr("per day at complete rest")));
+ const lz=[...rs].reverse().find(d=>d.smm_kg!=null),zw=lz&&lz!==last?" · "+fmtD(T(lz.t)):"";
+ if(lz)box.append(
+  tile(Tr("Skeletal muscle"),lz.smm_kg.toFixed(1),"kg",Tr("{p}% of weight",{p:(lz.smm_kg/lz.weight*100).toFixed(0)})+zw),
+  tile(Tr("Body water"),lz.tbw_pct.toFixed(1),"%",(lz.tbw_pct*lz.weight/100).toFixed(1)+" L"+zw));
+ const pr=profOf(person);if(pr){const h2=(pr.height/100)**2;
+  box.append(tile(Tr("Healthy weight"),(18.5*h2).toFixed(1)+"–"+(24.9*h2).toFixed(1),"kg",Tr("BMI 18.5–24.9 at your height")))}
+ if(lz)box.append(
+  tile(Tr("Bone mass"),lz.bone_kg.toFixed(1),"kg",Tr("Xiaomi estimate")+zw),
+  tile(Tr("Protein"),lz.protein_pct.toFixed(1),"%",Tr("Xiaomi estimate")+zw),
+  tile(Tr("Body age"),Math.round(lz.body_age),"",Tr("Xiaomi estimate")+zw));
+ if(last.visceral_fat!=null){const v=last.visceral_fat;
+  box.append(tile(Tr("Visceral fat"),v,"",Tr(v<10?"normal, under 10":v<15?"high, 10–14":"very high, 15 or more")))}
+ const ls=[...rs].reverse().find(d=>d.body_score!=null);
+ if(ls){const top=ls.score_parts.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  box.append(tile(Tr("Body score"),Math.round(ls.body_score),"/ 100",
+   (top.length?top.map(([k,v])=>Tr(k)+" −"+Math.round(v)).join(" · "):Tr("nothing taken off"))+(ls!==last?" · "+fmtD(T(ls.t)):"")))}
  if(last.type){const t=tile(Tr("Body type"),Tr(last.fatClass),"",Tr(last.leanLow?"low lean mass":"adequate lean mass")+" · FMI "+last.fmi.toFixed(1)+", FFMI "+last.ffmi.toFixed(1));
   t.style.gridColumn="span 2";box.append(t)}
  box.append(tile(Tr("Weigh-ins"),rs.length,"",Tr("{n} logged by this app",{n:rs.filter(d=>d.s==="logger").length})+
@@ -337,7 +420,10 @@ function compare(){
   (ad>=60?" "+Tr("(about {m} months)",{m:(ad/30.44).toFixed(ad>=365?0:1)}):""));box.append(gap);
  const rowsDef=[["Weight","weight","kg",2],["BMI","bmi","",1],["Body fat","fat_pct","%",1,"pts"],["Fat mass","fat_kg","kg",1],
   ["Fat-free mass","ffm_kg","kg",1],["Fat mass index","fmi","kg/m²",1],["Fat-free mass index","ffmi","kg/m²",1],
-  ["Basal metabolism","bmr","kcal",0],["Impedance","impedance","Ω",0]];
+  ["Basal metabolism","bmr","kcal",0],
+  ["Skeletal muscle","smm_kg","kg",1],["Body water","tbw_pct","%",1,"pts"],
+  ["Bone mass (Xiaomi)","bone_kg","kg",1],["Protein (Xiaomi)","protein_pct","%",1,"pts"],["Body age (Xiaomi)","body_age","",0],
+  ["Visceral fat (Xiaomi)","visceral_fat","",0],["Body score (Mi Fit)","body_score","",0]];
  const t=el("table",{class:"cmp-table"}),th=el("thead"),hr=el("tr");
  for(const [x,cls] of [["",""],["A","n"],["B","n"],[Tr("Change, A → B"),"n"]]){const e=el("th",cls?{class:cls}:{});e.textContent=x;hr.append(e)}
  th.append(hr);t.append(th);const tb=el("tbody");
@@ -424,7 +510,7 @@ function rolling(pts,n=7){const win=[];   // average of the last n readings that
 function chart(rs,[key,title,unit,dec,explain]){
  const pts=rs.filter(d=>d[key]!=null).map(d=>({x:T(d.t),y:d[key],d,ex:excluded(d)}));
  const goal=key==="weight"&&profOf(person)?profOf(person).goal_weight:null;
- const card=el("div",{class:"card"});const h=el("h2");h.textContent=Tr(title)+" ("+unit+")";
+ const card=el("div",{class:"card"});const h=el("h2");h.textContent=Tr(title)+" ("+Tr(unit)+")";
  const note=el("div",{class:"note"});note.textContent=Tr(explain);card.append(h,note);
  if(pts.length<2){const e=el("div",{class:"empty"});e.textContent=Tr("Not enough readings in this range");card.append(e);return card}
  const lg=el("div",{class:"legend"});const key2=(c,txt,ring)=>{const s=el("span");const v=el("svg",{width:12,height:12,viewBox:"0 0 12 12"});
@@ -474,10 +560,10 @@ function chart(rs,[key,title,unit,dec,explain]){
  const tip=el("div",{class:"tip"});card.append(tip);
  const show=i=>{const p=pts[i],q=roll[i];cross.setAttribute("x1",sx(p.x));cross.setAttribute("x2",sx(p.x));cross.setAttribute("visibility","visible");
   dot.setAttribute("cx",sx(p.x));dot.setAttribute("cy",sy(p.y));dot.setAttribute("visibility","visible");
-  tip.replaceChildren();const a=el("div");const b=el("b");b.textContent=p.y.toFixed(key==="weight"?2:dec)+" "+unit;
+  tip.replaceChildren();const a=el("div");const b=el("b");b.textContent=p.y.toFixed(key==="weight"?2:dec)+" "+Tr(unit);
   a.append(b,document.createTextNode("  "+(p.d.s==="logger"?Tr("Scale Log app"):"Zepp")));
-  const c=el("div",{class:"l"});c.textContent=Tr("Average")+" "+q[1].toFixed(dec)+" "+unit;
-  const e=el("div",{class:"l"});e.textContent=fmtDT(p.x)+(p.d.impedance?" · "+p.d.impedance+" Ω":"");tip.append(a,c,e);
+  const c=el("div",{class:"l"});c.textContent=Tr("Average")+" "+q[1].toFixed(dec)+" "+Tr(unit);
+  const e=el("div",{class:"l"});e.textContent=fmtDT(p.x);tip.append(a,c,e);
   const nt=noteText(noteOf(p.d));if(nt||p.ex){const n=el("div",{class:"l"});n.textContent=(p.ex?Tr("Left out of trends"):"")+(p.ex&&nt?" · ":"")+nt;tip.append(n)}
   tip.style.display="block";const r=svg.getBoundingClientRect(),px=sx(p.x)/W*r.width;
   tip.style.left=Math.min(px+svg.offsetLeft+12,card.clientWidth-tip.offsetWidth-8)+"px";tip.style.top=(svg.offsetTop+8)+"px"};
@@ -504,15 +590,15 @@ function table(rs){const tb=$("#tbody");tb.replaceChildren();const f=(v,d)=>v==n
  for(const d of rs.slice(-20).reverse()){const tr=el("tr",{class:"pick"+(excluded(d)?" ex":""),tabindex:0});
   tr.onclick=()=>pick(d);tr.onkeydown=e=>{if(e.key==="Enter")pick(d)};
   const tag=keyOf(d)===CMP.a?"A":keyOf(d)===CMP.b?"B":"";
-  for(const [v,cls] of [[fmtDT(T(d.t)),"",tag],[d.s==="logger"?Tr("Scale Log app"):"Zepp"],[f(d.weight,2),"n"],[f(d.bmi,1),"n"],
-   [f(d.fat_pct,1),"n"],[d.impedance==null?"–":String(d.impedance),"n"]]){const td=el("td",cls?{class:cls}:{});
+  for(const [v,cls] of [[fmtDT(T(d.t)),"",tag],[f(d.weight,2),"n"],[f(d.bmi,1),"n"],
+   [f(d.fat_pct,1),"n"]]){const td=el("td",cls?{class:cls}:{});
    td.textContent=v;tr.append(td)}
   if(tag){const g=el("span",{class:"tag"});g.textContent=tag;tr.firstChild.prepend(g)}
   const nc=el("td",{class:"note-cell"});const nt=noteText(noteOf(d));
   nc.textContent=(excluded(d)?Tr("left out")+" · ":"")+nt+" ";const nb=el("button",{class:"btn small","aria-label":Tr("Edit note")});
   nb.textContent=Tr(nt||excluded(d)?"Edit":"Note");nb.onkeydown=e=>e.stopPropagation();nb.onclick=e=>{e.stopPropagation();editing=editing===keyOf(d)?null:keyOf(d);render()};
   nc.append(nb);tr.append(nc);tb.append(tr);
-  if(editing===keyOf(d)){const er=el("tr",{class:"edrow"}),td=el("td",{colspan:7});
+  if(editing===keyOf(d)){const er=el("tr",{class:"edrow"}),td=el("td",{colspan:5});
    td.append(noteEditor(d,()=>{editing=null;render()}));er.append(td);tb.append(er)}}}
 
 // ---- trend, goal and calories ----

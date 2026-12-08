@@ -14,8 +14,10 @@ No account, no cloud, no pairing: the scale broadcasts every measurement, and Sc
 - **Live weigh-in screen.** Step on the scale and the dashboard shows the weight settling, the
   impedance measurement, then your results.
 - **Standard formulas.** BMI (WHO), body fat % (CUN-BAE, Gómez-Ambrosi 2012), basal metabolism
-  (Mifflin–St Jeor), fat and fat-free mass index with body-type classes (Kelly 2009, ESPEN 2015).
-  Every formula and source is listed in the app.
+  (Mifflin–St Jeor), fat and fat-free mass index with body-type classes (Kelly 2009, ESPEN 2015),
+  skeletal muscle (Janssen 2000) and body water (Sun 2003) from impedance, and a healthy weight
+  range. Bone mass, protein, body age, visceral fat and a body score use Xiaomi's own
+  reverse-engineered formulas and are marked as Xiaomi estimates; all but the body score line up with Zepp. Every formula and source is listed in the app.
 - **Several people.** Each weigh-in goes to the person whose last weight is closest.
 - **Trends.** 7-reading averages, weekly rate of change, a goal weight with projected date, and
   daily calorie needs from an activity level (FAO/WHO/UNU 2004).

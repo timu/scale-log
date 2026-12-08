@@ -204,7 +204,7 @@ final class Logger {
 // MARK: - Dashboard data (port of dashboard.py load/build)
 
 func buildDashboard() -> String {
-    let cols = ["weight", "impedance"]
+    let cols = ["weight", "impedance", "fat_pct"]  // fat_pct: Zepp's, only to recover impedance for Zepp rows
     var logged: [[String: String]] = []
     for r in readCSV(logURL) where r["person"] != "other" {
         var d = r; d["time"] = r["scale_time"]?.replacingOccurrences(of: " ", with: "T"); d["source"] = "logger"
