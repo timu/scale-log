@@ -98,7 +98,9 @@ tr.pick{cursor:pointer}tr.pick:hover{background:var(--wash)}
 .check path{fill:none;stroke:var(--series-1);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80}
 .live[data-phase=done] .check path{stroke-dashoffset:0;transition:stroke-dashoffset .5s .2s}
 .ctl{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:10px 0;font-size:13px}
-.ctl label{display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary)}
+.ctl label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:100%;color:var(--text-secondary)}
+.ctl select{max-width:100%;min-width:0}
+#recent,#people-card{overflow-x:auto}   /* wide tables scroll inside their card on a narrow screen */
 .ctl input,.ctl select,.ed input[type=text]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);
  background:var(--surface-1);color:var(--text-primary)}
 .ctl input[type=number]{width:104px}
@@ -795,6 +797,13 @@ window.scaleLive=function(ev){
    lv("msg").textContent=Tr("You stepped off before it finished");lv("hint").textContent=Tr("Nothing was saved. Step on again and stand still.");
    LV.hideT=setTimeout(lvHide,5000)}
   return}
+ if(ev.phase==="nomatch"){   // saved, but the weight is near no one's last weight
+  lv("res").replaceChildren();lv("tags").replaceChildren();lv("who").textContent="";lvSteps("done");
+  LV.phase="off";box.dataset.phase="off";box.classList.add("on");
+  if(ev.weight){LV.target=ev.weight;if(!LV.raf)LV.raf=requestAnimationFrame(lvTween)}
+  lv("msg").textContent=Tr("Saved, but it matches no one");
+  lv("hint").textContent=Tr("Add yourself under People with a rough current weight. Each weigh-in goes to the person whose last weight is closest.");
+  LV.hideT=setTimeout(lvHide,10000);return}
  if(!LV.phase||LV.phase==="off"||(LV.phase==="done"&&ev.phase!=="done")){   // a new weigh-in starts
   lv("res").replaceChildren();lv("res").classList.remove("show");lv("tags").replaceChildren();LV.shown=0;lv("num").textContent="0.00"}
  LV.phase=ev.phase;box.dataset.phase=ev.phase;box.classList.add("on");lvSteps(ev.phase);

@@ -451,7 +451,8 @@ final class App: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, NSWi
             lastText = s
             refreshMenuText()
             _ = buildDashboard()  // keep dashboard.html on disk current
-            guard row["person"] != "other" else { js("window.lvHide && lvHide()"); live = .idle; return }
+            guard row["person"] != "other" else {   // matches no one: say so, and wait for them to step off
+                live = .done; liveEvent(["phase": "nomatch", "weight": Double(row["weight"] ?? "") ?? 0]); return }
             status.button?.title = " " + (row["weight"] ?? "")
             var r: [String: Any] = ["t": (row["scale_time"] ?? "").replacingOccurrences(of: " ", with: "T"),
                                     "p": row["person"] ?? "", "s": "logger", "visceral": NSNull()]
