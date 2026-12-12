@@ -417,6 +417,17 @@ final class PDFMaker: NSObject, WKNavigationDelegate {
     }
 }
 
+// The page asks before deleting with confirm(); a web view without a UI delegate answers Cancel.
+extension App: WKUIDelegate {
+    func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert(); a.messageText = message
+        a.addButton(withTitle: T("OK")); a.addButton(withTitle: T("Cancel"))
+        guard let win = w.window else { completionHandler(a.runModal() == .alertFirstButtonReturn); return }
+        a.beginSheetModal(for: win) { completionHandler($0 == .alertFirstButtonReturn) }
+    }
+}
+
 // MARK: - App
 
 final class App: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, NSWindowDelegate, WKNavigationDelegate,
@@ -637,7 +648,7 @@ final class App: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, NSWi
             let conf = WKWebViewConfiguration(); conf.userContentController.add(self, name: "scalelog")
             let v = WKWebView(frame: w.contentView!.bounds, configuration: conf); v.autoresizingMask = [.width, .height]
             v.setValue(false, forKey: "drawsBackground")
-            v.navigationDelegate = self
+            v.navigationDelegate = self; v.uiDelegate = self
             w.contentView = v; window = w; web = v
             if w.frame.origin == .zero { w.center() }
         }
