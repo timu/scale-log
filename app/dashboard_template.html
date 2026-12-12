@@ -190,6 +190,7 @@ tr.pick{cursor:pointer}tr.pick:hover{background:var(--wash)}
 .btn{font:inherit;font-size:13px;border:1px solid var(--border);background:none;color:var(--text-primary);border-radius:8px;padding:5px 10px;cursor:pointer}
 .btn:hover{background:var(--wash)}
 .btn.small{font-size:12px;padding:2px 8px}
+.btn.danger{color:var(--red);margin-left:auto}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:inherit;font-size:12px;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:999px;padding:3px 10px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--text-primary);color:var(--surface-1);border-color:var(--text-primary)}
@@ -246,7 +247,7 @@ body.pdf th,body.pdf td{padding:5px 4px}
 <div id="charts"></div>
 <div class="card" id="week"></div>
 <div class="card" id="waist"></div>
-<div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in or leave it out of trends.</div>
+<div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in, leave it out of trends or delete it.</div>
  <table><thead><tr><th data-t>Date</th><th class="n" data-t>Weight kg</th><th class="n" data-t>BMI</th>
  <th class="n" data-t>Body fat %</th><th data-t>Note</th></tr></thead><tbody id="tbody"></tbody></table></div>
 <div class="card" id="people-card"></div>
@@ -809,7 +810,17 @@ function noteEditor(d,done){const n=noteOf(d)||{},tags=new Set(n.tags||[]);const
  exl.append(ex,document.createTextNode(" "+Tr("Leave out of averages, trends and rates (for an unusual reading)")));exl.style.fontSize="13px";
  const row=el("div",{class:"ctl"});const ok=el("button",{class:"btn"});ok.textContent=Tr("Save note");const no=el("button",{class:"btn"});no.textContent=Tr("Cancel");
  ok.onclick=()=>{setNote(d,{tags:[...tags],text:txt.value.trim(),exclude:ex.checked});done()};no.onclick=()=>done();
- row.append(ok,no);box.append(chips,txt,exl,row);return box}
+ // Two taps, not confirm(): the apps' web views have no dialog for it.
+ const del=el("button",{class:"btn danger"});del.textContent=Tr("Delete weigh-in");
+ del.onclick=()=>{if(!del.dataset.armed){del.dataset.armed=1;del.textContent=Tr("Confirm delete");
+   clearTimeout(del.t);del.t=setTimeout(()=>{delete del.dataset.armed;del.textContent=Tr("Delete weigh-in")},4000);return}
+  deleteWeighin(d);done()};
+ row.append(ok,no,del);box.append(chips,txt,exl,row);return box}
+function deleteWeighin(d){const k=keyOf(d);
+ for(const j of DATA.map((x,n)=>keyOf(x)===k?n:-1).filter(n=>n>=0).reverse())DATA.splice(j,1);
+ delete NOTES[k];if(CMP.a===k)CMP.a=null;if(CMP.b===k)CMP.b=null;
+ if(BRIDGE){BRIDGE.postMessage({action:"deleteWeighin",t:d.t,p:d.p});toast(Tr("Deleted"))}
+ else toast(Tr("Opened outside the Scale Log app: this change shows now but isn't saved."))}
 function table(rs){const tb=$("#tbody");tb.replaceChildren();const f=(v,d)=>v==null?"–":v.toFixed(d);
  for(const d of rs.slice(-20).reverse()){const tr=el("tr",{class:"pick"+(excluded(d)?" ex":""),tabindex:0});
   tr.onclick=()=>pick(d);tr.onkeydown=e=>{if(e.key==="Enter")pick(d)};
@@ -1018,7 +1029,7 @@ function peopleCard(){
  const sb=el("button",{class:"btn"});sb.textContent=Tr(cur?"Save changes":"Add person");f.append(sb);
  if(cur){const cb=el("button",{class:"btn"});cb.textContent=Tr("Cancel");cb.onclick=()=>{editingPerson=null;render()};f.append(cb)}
  sb.onclick=()=>{const name=ni.value.trim(),height=parseFloat(hi.value),w=parseFloat(wi.value);
-  if(!name||/[,"\n]/.test(name)||name==="other"){toast(Tr("Enter a name without commas or quotes"));return}
+  if(!name||/[,"\n]/.test(name)||name==="other"||name==="deleted"){toast(Tr("Enter a name without commas or quotes"));return}
   if(!cur&&PROFILES.some(p=>p.name===name)){toast(Tr("There is already a person called {n}",{n:name}));return}
   if(!(height>=100&&height<=230)){toast(Tr("Enter a height between 100 and 230 cm"));return}
   if(!/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(bi.value)){toast(Tr("Pick a birth month"));return}

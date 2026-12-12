@@ -23,6 +23,7 @@ let MFIELDS = ["date", "person", "waist", "hip", "neck"]
 // with published formulas (see dashboard_template.html), so formulas can change without
 // rewriting history.
 let FIELDS = ["scale_time", "logged_at", "person", "weight", "impedance", "raw"]
+let DELETED = "deleted"  // person of a log row deleted on the dashboard
 
 // MARK: - Profiles
 
@@ -106,6 +107,17 @@ func readCSV(_ url: URL) -> [[String: String]] {
         let v = line.components(separatedBy: ",")
         return Dictionary(uniqueKeysWithValues: head.enumerated().map { ($1, $0 < v.count ? v[$0] : "") })
     }
+}
+
+/// Rewrites a CSV in its own column order: `f` returns the row to keep (changed or not), or nil to drop it.
+func rewriteCSV(_ url: URL, _ f: ([String: String]) -> [String: String]?) {
+    guard var text = try? String(contentsOf: url, encoding: .utf8) else { return }
+    if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+    guard let head = text.split(whereSeparator: \.isNewline).first.map({ String($0).components(separatedBy: ",") }) else { return }
+    let rows = readCSV(url).compactMap(f)
+    let out = ([head.joined(separator: ",")] + rows.map { r in head.map { r[$0] ?? "" }.joined(separator: ",") })
+        .joined(separator: "\n") + "\n"
+    try? out.write(to: url, atomically: true, encoding: .utf8)
 }
 
 // MARK: - Weigh-in logger (port of miscale_logger.py)
@@ -206,7 +218,7 @@ final class Logger {
 func buildDashboard() -> String {
     let cols = ["weight", "impedance", "fat_pct"]  // fat_pct: Zepp's, only to recover impedance for Zepp rows
     var logged: [[String: String]] = []
-    for r in readCSV(logURL) where r["person"] != "other" {
+    for r in readCSV(logURL) where r["person"] != "other" && r["person"] != DELETED {
         var d = r; d["time"] = r["scale_time"]?.replacingOccurrences(of: " ", with: "T"); d["source"] = "logger"
         logged.append(d)
     }
@@ -282,7 +294,7 @@ func applyPageMessage(_ m: [String: Any]) {
         if let l = m["lang"] as? String, l == "en" || loadTranslations()[l] != nil { c.lang = l }
         saveConfig(c)
     case "setPerson":
-        guard let name = m["name"] as? String, !name.isEmpty, name != "other", !name.contains(","),
+        guard let name = m["name"] as? String, !name.isEmpty, name != "other", name != DELETED, !name.contains(","),
               let h = (m["height"] as? NSNumber)?.doubleValue, let birth = m["birth"] as? String,
               let male = m["male"] as? Bool, let w = (m["last_weight"] as? NSNumber)?.doubleValue else { return }
         var c = loadConfig()
@@ -296,6 +308,25 @@ func applyPageMessage(_ m: [String: Any]) {
         var c = loadConfig()
         c.profiles.removeAll { $0.name == m["name"] as? String }
         saveConfig(c)
+    case "deleteWeighin":
+        // The log row is kept, marked "deleted", so the logger still knows that reading and won't log it
+        // again when the scale rebroadcasts it. A Zepp row in history is removed, with any copy of a
+        // logged weigh-in that the dashboard was hiding behind it.
+        guard let t = m["t"] as? String, let p = m["p"] as? String, !p.isEmpty else { return }
+        let at = scaleDate(t)
+        rewriteCSV(logURL) { r in
+            var r = r
+            if r["person"] == p && r["scale_time"]?.replacingOccurrences(of: " ", with: "T") == t { r["person"] = DELETED }
+            return r
+        }
+        rewriteCSV(historyURL) { r in
+            r["person"] == p && abs(scaleDate(r["time"] ?? "").timeIntervalSince(at)) <= 300 ? nil : r
+        }
+        var notes = loadNotes()
+        notes["\(t)|\(p)"] = nil
+        if let d = try? JSONSerialization.data(withJSONObject: notes, options: [.prettyPrinted, .sortedKeys]) {
+            try? d.write(to: notesURL, options: .atomic)
+        }
     case "setNote":
         guard let key = m["key"] as? String else { return }
         var notes = loadNotes()
@@ -443,7 +474,7 @@ final class App: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, NSWi
         status.menu = m
         refreshMenuText()
         updateLoginItem()
-        if let last = readCSV(logURL).last(where: { $0["person"] != "other" }) {
+        if let last = readCSV(logURL).last(where: { $0["person"] != "other" && $0["person"] != DELETED }) {
             lastText = "\(last["person"] ?? "") \(last["weight"] ?? "") kg · \(last["scale_time"] ?? "")"
         }
         logger.onLog = { [weak self] s, row in
