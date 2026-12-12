@@ -245,7 +245,7 @@
   "optional": "optional",
   "per day at complete rest": "per day at complete rest",
   "pts": "pts",
-  "recent.note": "Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in, leave it out of trends or delete it.",
+  "recent.note": "Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in or leave it out of trends, and the bin to delete it.",
   "same": "same",
   "sub": "Each dot is one weigh-in. The line is the average of the last 7, which smooths out normal day-to-day ups and downs.\n Everything except weight, impedance, bone mass, protein, body age, visceral fat and body score is calculated with published formulas, listed at the bottom; those five are Xiaomi’s own estimates, as in Zepp.",
   "today": "today",
@@ -375,7 +375,7 @@
   "{n} unchanged measures hidden": "{n} unchanged measures hidden",
   "Every measure is the same in A and B": "Every measure is the same in A and B",
   "Delete weigh-in": "Delete weigh-in",
-  "Confirm delete": "Confirm delete",
+  "Press again to delete": "Press again to delete",
   "Deleted": "Deleted",
   "OK": "OK"
  }

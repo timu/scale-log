@@ -190,7 +190,11 @@ tr.pick{cursor:pointer}tr.pick:hover{background:var(--wash)}
 .btn{font:inherit;font-size:13px;border:1px solid var(--border);background:none;color:var(--text-primary);border-radius:8px;padding:5px 10px;cursor:pointer}
 .btn:hover{background:var(--wash)}
 .btn.small{font-size:12px;padding:2px 8px}
-.btn.danger{color:var(--red);margin-left:auto}
+.btn.del{margin-left:4px;padding:2px 5px;color:var(--text-secondary);vertical-align:middle;line-height:0}
+.btn.del .bin{display:inline-block}
+.rowbtns{white-space:nowrap}
+.btn.del svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn.del.armed{background:var(--red);border-color:var(--red);color:#fff}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:inherit;font-size:12px;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:999px;padding:3px 10px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--text-primary);color:var(--surface-1);border-color:var(--text-primary)}
@@ -247,7 +251,7 @@ body.pdf th,body.pdf td{padding:5px 4px}
 <div id="charts"></div>
 <div class="card" id="week"></div>
 <div class="card" id="waist"></div>
-<div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in, leave it out of trends or delete it.</div>
+<div class="card" id="recent"><h2 data-t>Recent weigh-ins</h2><div class="note" data-t="recent.note">Latest 20 in the selected range. Click a row to compare it; use Note to tag a weigh-in or leave it out of trends, and the bin to delete it.</div>
  <table><thead><tr><th data-t>Date</th><th class="n" data-t>Weight kg</th><th class="n" data-t>BMI</th>
  <th class="n" data-t>Body fat %</th><th data-t>Note</th></tr></thead><tbody id="tbody"></tbody></table></div>
 <div class="card" id="people-card"></div>
@@ -469,6 +473,7 @@ const ICONS={
  layers:'<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5"/>',
  heart:'<path d="M12 19.5s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.4-7.5 10-7.5 10z"/>',
  calendar:'<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+ trash:'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 10.5v6M14 10.5v6"/>',
  list:'<path d="M9 6.5h10M9 12h10M9 17.5h10"/><circle cx="5" cy="6.5" r=".8"/><circle cx="5" cy="12" r=".8"/><circle cx="5" cy="17.5" r=".8"/>'};
 function icon(name,c,cls="ico"){const s=el("span",{class:cls});s.style.setProperty("--c",c);
  const v=el("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});v.innerHTML=ICONS[name]||"";s.append(v);return s}
@@ -810,12 +815,15 @@ function noteEditor(d,done){const n=noteOf(d)||{},tags=new Set(n.tags||[]);const
  exl.append(ex,document.createTextNode(" "+Tr("Leave out of averages, trends and rates (for an unusual reading)")));exl.style.fontSize="13px";
  const row=el("div",{class:"ctl"});const ok=el("button",{class:"btn"});ok.textContent=Tr("Save note");const no=el("button",{class:"btn"});no.textContent=Tr("Cancel");
  ok.onclick=()=>{setNote(d,{tags:[...tags],text:txt.value.trim(),exclude:ex.checked});done()};no.onclick=()=>done();
- // Two taps, not confirm(): the apps' web views have no dialog for it.
- const del=el("button",{class:"btn danger"});del.textContent=Tr("Delete weigh-in");
- del.onclick=()=>{if(!del.dataset.armed){del.dataset.armed=1;del.textContent=Tr("Confirm delete");
-   clearTimeout(del.t);del.t=setTimeout(()=>{delete del.dataset.armed;del.textContent=Tr("Delete weigh-in")},4000);return}
-  deleteWeighin(d);done()};
- row.append(ok,no,del);box.append(chips,txt,exl,row);return box}
+ row.append(ok,no);box.append(chips,txt,exl,row);return box}
+// Delete takes two presses within 4 s: the first turns the button red.
+function deleteButton(d){const b=el("button",{class:"btn small del","aria-label":Tr("Delete weigh-in"),title:Tr("Delete weigh-in")});
+ b.append(icon("trash","currentColor","bin"));b.onkeydown=e=>e.stopPropagation();
+ b.onclick=e=>{e.stopPropagation();
+  if(!b.classList.contains("armed")){b.classList.add("armed");toast(Tr("Press again to delete"));
+   clearTimeout(b.t);b.t=setTimeout(()=>b.classList.remove("armed"),4000);return}
+  if(editing===keyOf(d))editing=null;deleteWeighin(d);render()};
+ return b}
 function deleteWeighin(d){const k=keyOf(d);
  for(const j of DATA.map((x,n)=>keyOf(x)===k?n:-1).filter(n=>n>=0).reverse())DATA.splice(j,1);
  delete NOTES[k];if(CMP.a===k)CMP.a=null;if(CMP.b===k)CMP.b=null;
@@ -832,7 +840,7 @@ function table(rs){const tb=$("#tbody");tb.replaceChildren();const f=(v,d)=>v==n
   const nc=el("td",{class:"note-cell"});const nt=noteText(noteOf(d));
   nc.textContent=(excluded(d)?Tr("left out")+" · ":"")+nt+" ";const nb=el("button",{class:"btn small","aria-label":Tr("Edit note")});
   nb.textContent=Tr(nt||excluded(d)?"Edit":"Note");nb.onkeydown=e=>e.stopPropagation();nb.onclick=e=>{e.stopPropagation();editing=editing===keyOf(d)?null:keyOf(d);render()};
-  nc.append(nb);tr.append(nc);tb.append(tr);
+  const bs=el("span",{class:"rowbtns"});bs.append(nb,deleteButton(d));nc.append(bs);tr.append(nc);tb.append(tr);
   if(editing===keyOf(d)){const er=el("tr",{class:"edrow"}),td=el("td",{colspan:5});
    td.append(noteEditor(d,()=>{editing=null;render()}));er.append(td);tb.append(er)}}}
 

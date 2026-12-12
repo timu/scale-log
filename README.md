@@ -30,7 +30,7 @@ No account, no cloud, no pairing: the scale broadcasts every measurement, and Sc
   heavier Monday reads as your usual rhythm rather than a setback.
 - **Waist tracking** (typed in about once a month): waist-to-height and waist-to-hip ratios,
   relative fat mass and US Navy body fat.
-- **Notes.** Tag a weigh-in ("after food", "with clothes"…), leave it out of trends or delete it.
+- **Notes.** Tag a weigh-in ("after food", "with clothes"…), leave it out of trends, or delete it with the bin on its row.
 - **Compare** any two weigh-ins, filter to mornings only, and get **reminders** after a few days
   without a weigh-in.
 - **PDF export** sized for a phone screen.
